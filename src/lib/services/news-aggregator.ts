@@ -108,7 +108,7 @@ async function scrapePortalTopStory(portal: RegionalPortalSource): Promise<RawSc
     let imageUrl = '';
 
     const IGNORE_PATTERNS = [
-      /horóscopo/i, /pronóstico/i, /quiniela/i, /clima hoy/i, /efemérides/i, 
+      /horóscopo/i, /pronóstico/i, /quiniela/i, /clima hoy/i, /efemérides/i,
       /clasificados/i, /radio en vivo/i, /vivo/i, /sorteo/i
     ];
 
@@ -198,7 +198,7 @@ async function scrapePortalTopStory(portal: RegionalPortalSource): Promise<RawSc
       if (articleRes.ok) {
         const articleHtml = await articleRes.text();
         const $art = cheerio.load(articleHtml);
-        
+
         // Grab og:image / twitter:image (always prioritize over small index thumbnails to ensure crystal-clear HD)
         const ogImg = $art('meta[property="og:image"]').attr('content') || $art('meta[name="twitter:image"]').attr('content');
         if (ogImg && !ogImg.includes('logo') && !ogImg.includes('placeholder') && !ogImg.includes('favicon')) {
@@ -457,7 +457,7 @@ export async function scrapeReutersTopStories(limit: number = 5): Promise<RawScr
       if (urlMatch) {
         try {
           articleUrl = decodeURIComponent(urlMatch[1]);
-        } catch {}
+        } catch { }
       }
 
       let imageUrl = rawImg;

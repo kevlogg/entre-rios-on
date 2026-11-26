@@ -17,49 +17,28 @@ export async function middleware(request: NextRequest) {
   const hostname = (request.headers.get('host') || request.nextUrl.hostname || '').toLowerCase();
   const pathname = request.nextUrl.pathname;
 
-  // 2. Detección de Subdominio Comercial (tucompra.onmasportal.com.ar / tucompra.localhost)
+  // 2. Redirección al Proyecto Comercial independiente (nuevo dominio / deployment)
   const isTuCompraSubdomain =
     hostname.startsWith('tucompra.') ||
     hostname.startsWith('comercial.') ||
     hostname.includes('tucompra') ||
     request.nextUrl.searchParams.get('subdomain') === 'tucompra';
 
-  // CASO A: Estamos en el subdominio comercial (tucompra.onmasportal.com.ar)
+  const commercialTarget =
+    process.env.NEXT_PUBLIC_COMMERCIAL_URL || 'https://tucompra.onmasportal.com.ar';
+
+  // Si acceden vía subdominio antiguo o en producción a /comercial, redirigir al nuevo dominio comercial
   if (isTuCompraSubdomain) {
-    // Si visita la raíz '/', reescribimos internamente a '/comercial'
-    // La barra de direcciones del navegador se mantiene en 'https://tucompra.onmasportal.com.ar/'
-    if (pathname === '/') {
-      const url = new URL('/comercial', request.url);
-      const rewriteResponse = NextResponse.rewrite(url);
-
-      // Preservar cookies de sesión de Supabase
-      sessionResponse.cookies.getAll().forEach((cookie) => {
-        rewriteResponse.cookies.set(cookie.name, cookie.value);
-      });
-
-      rewriteResponse.headers.set('x-portal-mode', 'comercial');
-      return rewriteResponse;
-    }
-
-    // Si escribe explícitamente '/comercial' dentro del subdominio, redirigir a '/' limpio
-    if (pathname === '/comercial') {
-      const url = request.nextUrl.clone();
-      url.pathname = '/';
-      return NextResponse.redirect(url);
-    }
+    return NextResponse.redirect(commercialTarget);
   }
 
-  // CASO B: Estamos en el dominio principal (onmasportal.com.ar / localhost:3000)
-  if (!isTuCompraSubdomain) {
-    // En producción, si entra a '/comercial' desde onmasportal.com.ar, redirigir al subdominio oficial
-    const isProduction =
-      process.env.NODE_ENV === 'production' &&
-      !hostname.includes('localhost') &&
-      !hostname.includes('127.0.0.1');
+  const isProduction =
+    process.env.NODE_ENV === 'production' &&
+    !hostname.includes('localhost') &&
+    !hostname.includes('127.0.0.1');
 
-    if (isProduction && pathname === '/comercial') {
-      return NextResponse.redirect('https://tucompra.onmasportal.com.ar/');
-    }
+  if (isProduction && pathname === '/comercial') {
+    return NextResponse.redirect(commercialTarget);
   }
 
   return sessionResponse;
