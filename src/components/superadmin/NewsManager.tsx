@@ -380,10 +380,10 @@ export function NewsManager({ events: initialEvents }: NewsManagerProps) {
               onClick={handleSyncRegionalNews}
               disabled={isSyncing}
               className="bg-gradient-to-r from-[#0047BA] to-[#005FE3] hover:opacity-95 text-white px-4 py-2.5 rounded-2xl font-extrabold text-xs shadow-md flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer disabled:opacity-50"
-              title="Obtiene 1 noticia de cada uno de los 5 portales de Santa Fe y las redacta con IA"
+              title="Obtiene 7 noticias de portales regionales y 3 de Reuters, y las redacta con IA"
             >
               <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-              <span>{isSyncing ? 'Sincronizando con IA...' : 'Sincronizar 5 Noticias de Hoy (IA)'}</span>
+              <span>{isSyncing ? 'Sincronizando con IA...' : 'Sincronizar 10 Noticias de Hoy (IA)'}</span>
             </button>
 
             <button

@@ -587,44 +587,61 @@ export function MarketWeatherWidget({
   }
 
   // =========================================================================
-  // 3. PRIMARY TWO-CARD DASHBOARD (variant === 'banner')
+  // 3. PRIMARY TWO-CARD COMPACT SINGLE-ROW DASHBOARD (variant === 'banner')
   // =========================================================================
-  const secondaryRates = dolar?.rates.filter((r) => r.casa !== 'blue') || [];
+  const SHORT_DOLAR_LABELS: Record<string, string> = {
+    blue: 'Blue',
+    oficial: 'Oficial',
+    bolsa: 'MEP',
+    contadoconliqui: 'CCL',
+    cripto: 'Cripto',
+    mayorista: 'Mayorista',
+    tarjeta: 'Tarjeta',
+  };
+
+  const weatherTitle = weather
+    ? `${weather.cityName}: ${weather.temperature}°C (${weather.conditionText}), Humedad ${weather.humidity}%, Viento ${weather.windSpeed} km/h` +
+      (weather.forecast.length > 0
+        ? ` | Próx: ${weather.forecast
+            .map((d) => `${d.dayLabel} ${d.tempMax}°/${d.tempMin}°`)
+            .join(' · ')}`
+        : '')
+    : 'Clima Regional';
 
   return (
-    <div className={`w-full grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch ${className}`}>
+    <div className={`w-full grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch ${className}`}>
       {/* =================================================================== */}
-      {/* CARD 1: COTIZACIÓN DEL DÓLAR (TODOS LOS TIPOS)                     */}
+      {/* CARD 1: DÓLAR HOY — 7 TIPOS EN UNA SOLA LÍNEA                       */}
       {/* =================================================================== */}
       <section
         aria-label="Cotización del Dólar Hoy"
-        className="lg:col-span-8 bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col justify-between"
+        className="lg:col-span-9 bg-white rounded-2xl border border-slate-200/90 shadow-xs px-3.5 py-2.5 flex flex-col justify-between gap-2 min-w-0"
       >
-        {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 flex items-center justify-center shrink-0">
-              <DollarSign className="w-5 h-5 stroke-[2.5]" />
+        {/* Compact single-line header */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-5 h-5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+              <DollarSign className="w-3.5 h-3.5 stroke-[2.5]" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm sm:text-base font-black text-slate-900 tracking-tight">
-                  Cotización del Dólar Hoy
-                </h3>
-                <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  En vivo
-                </span>
-              </div>
-              <p className="text-[11px] font-medium text-slate-500">
-                Todas las cotizaciones oficiales, financieras y paralelas en Argentina
-              </p>
-            </div>
+            <h3 className="text-xs font-black text-slate-900 tracking-tight whitespace-nowrap">
+              Dólar Hoy
+            </h3>
+            <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              En vivo
+            </span>
+            {dolar?.brechaPercent !== null && dolar?.brechaPercent !== undefined && (
+              <span className="hidden sm:inline-flex items-center gap-1 bg-slate-100 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-md tabular-nums shrink-0">
+                <TrendingUp className="w-3 h-3 text-emerald-600" />
+                Brecha {dolar.brechaPercent >= 0 ? '+' : ''}
+                {dolar.brechaPercent.toFixed(1).replace('.', ',')}%
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             {dolar && (
-              <span className="text-[11px] font-bold text-slate-500 bg-slate-100/90 px-2.5 py-1 rounded-lg tabular-nums">
+              <span className="text-[10px] font-bold text-slate-500 tabular-nums whitespace-nowrap">
                 Act. {dolar.updatedAtLabel}
               </span>
             )}
@@ -634,314 +651,199 @@ export function MarketWeatherWidget({
               disabled={refreshingDolar}
               aria-label="Actualizar cotizaciones del dólar"
               title="Actualizar cotizaciones"
-              className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-600 hover:text-[#0047BA] transition-colors cursor-pointer disabled:opacity-50"
+              className="p-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-500 hover:text-[#0047BA] transition-colors cursor-pointer disabled:opacity-50"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshingDolar ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3 h-3 ${refreshingDolar ? 'animate-spin' : ''}`} />
             </button>
           </div>
         </div>
 
-        {/* Body */}
-        <div className="p-4 sm:p-5 flex-1 flex flex-col justify-center">
-          {loadingDolar && !dolar ? (
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5">
-              <div className="col-span-2 h-28 rounded-2xl bg-emerald-50/70 border border-emerald-100 animate-pulse" />
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <div key={i} className="h-28 rounded-2xl bg-slate-100 animate-pulse" />
-              ))}
-            </div>
-          ) : !dolar ? (
-            <div className="py-8 text-center space-y-3">
-              <AlertCircle className="w-7 h-7 text-slate-400 mx-auto" />
-              <p className="text-xs font-bold text-slate-600">
-                No pudimos obtener las cotizaciones del dólar en este momento.
-              </p>
-              <button
-                type="button"
-                onClick={handleRefreshDolar}
-                className="inline-flex items-center gap-1.5 bg-[#0047BA] hover:bg-[#002878] text-white text-xs font-black px-4 py-2 rounded-xl transition-colors cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Reintentar</span>
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5">
-              {/* Featured Tile: Dólar Blue (spans 2 cols -> 2 + 6 = 8 exact grid cells) */}
-              {blueRate && (
-                <div className="col-span-2 bg-gradient-to-br from-emerald-50 via-white to-teal-50/80 border border-emerald-200/90 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-3 shadow-2xs">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15 shrink-0" />
-                      <div>
-                        <span className="text-sm font-black text-slate-900 block leading-tight">
-                          {blueRate.label}
-                        </span>
-                        <span className="text-[11px] font-semibold text-emerald-700">
-                          Referencia Informal
-                        </span>
-                      </div>
-                    </div>
-
-                    {dolar.brechaPercent !== null && (
-                      <span className="inline-flex items-center gap-1 bg-white/90 border border-emerald-200 text-emerald-800 text-[10px] font-black px-2 py-0.5 rounded-lg tabular-nums shadow-2xs">
-                        <TrendingUp className="w-3 h-3 text-emerald-600" />
-                        Brecha {dolar.brechaPercent >= 0 ? '+' : ''}
-                        {dolar.brechaPercent.toFixed(1).replace('.', ',')}%
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 pt-1 border-t border-emerald-200/60">
-                    <div>
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">
-                        Compra
-                      </span>
-                      <span className="text-lg sm:text-xl font-extrabold text-slate-800 tabular-nums tracking-tight">
-                        {formatArs(blueRate.compra)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 block">
-                        Venta
-                      </span>
-                      <span className="text-xl sm:text-2xl font-black text-emerald-950 tabular-nums tracking-tight">
-                        {formatArs(blueRate.venta)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Other 6 Dollar Types */}
-              {secondaryRates.map((rate) => (
-                <div
-                  key={rate.casa}
-                  className="bg-slate-50/85 hover:bg-white border border-slate-200/85 hover:border-[#0047BA]/35 rounded-2xl p-3 transition-all flex flex-col justify-between gap-2.5"
-                >
-                  <div className="flex items-start justify-between gap-1.5">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${rate.accentDotClass}`} />
-                        <span className="text-xs font-black text-slate-900 truncate">
-                          {rate.label}
-                        </span>
-                      </div>
-                      <span className="text-[10px] font-semibold text-slate-500 block pl-3.5 truncate">
-                        {rate.sublabel}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5 pt-1.5 border-t border-slate-200/70">
-                    <div className="min-w-0">
-                      <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 block">
-                        Compra
-                      </span>
-                      <span className="text-[11px] sm:text-xs font-bold text-slate-600 tabular-nums whitespace-nowrap block">
-                        {formatArs(rate.compra)}
-                      </span>
-                    </div>
-                    <div className="min-w-0 sm:text-right">
-                      <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#0047BA] block">
-                        Venta
-                      </span>
-                      <span className="text-[13px] sm:text-sm font-black text-slate-900 tabular-nums whitespace-nowrap block">
-                        {formatArs(rate.venta)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="px-4 sm:px-5 py-2.5 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between text-[11px] font-medium text-slate-500">
-          <span>Valores en pesos argentinos (ARS)</span>
-          <span className="font-bold text-slate-600">Fuente: DolarApi</span>
-        </div>
-      </section>
-
-      {/* =================================================================== */}
-      {/* CARD 2: CLIMA & PRONÓSTICO REGIONAL                                 */}
-      {/* =================================================================== */}
-      <section
-        aria-label="Clima y Pronóstico Regional"
-        className="lg:col-span-4 bg-gradient-to-br from-[#002878] via-[#0047BA] to-[#0086A8] text-white rounded-3xl border border-[#0047BA]/30 shadow-sm overflow-hidden flex flex-col justify-between p-4 sm:p-5 relative"
-      >
-        {/* Subtle decorative glow */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full bg-cyan-300/20 blur-2xl"
-        />
-
-        {/* Header + City Switcher */}
-        <div className="relative z-10 flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <MapPin className="w-4 h-4 text-cyan-300 shrink-0" />
-            <h3 className="text-sm font-black text-white truncate">
-              {weather?.cityName ||
-                WEATHER_CITIES.find((c) => c.id === selectedCity)?.fullName ||
-                'Santa Fe Capital'}
-            </h3>
+        {/* Single horizontal row of all 7 dollar rates */}
+        {loadingDolar && !dolar ? (
+          <div className="flex lg:grid lg:grid-cols-7 gap-1.5 overflow-x-auto scrollbar-none">
+            {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+              <div
+                key={i}
+                className="h-[54px] min-w-[104px] lg:min-w-0 shrink-0 rounded-xl bg-slate-100 animate-pulse"
+              />
+            ))}
           </div>
-
-          <div
-            role="tablist"
-            aria-label="Seleccionar ciudad del clima"
-            className="flex items-center gap-1 bg-slate-950/25 p-0.5 rounded-xl border border-white/10"
-          >
-            {WEATHER_CITIES.map((city) => {
-              const active = selectedCity === city.id;
-              return (
-                <button
-                  key={city.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setSelectedCity(city.id)}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
-                    active
-                      ? 'bg-white text-[#0047BA] shadow-2xs'
-                      : 'text-white/80 hover:text-white hover:bg-white/10'
-                  }`}
-                >
-                  {city.shortLabel}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Weather Main Hero & Metrics */}
-        {loadingWeather && !weather ? (
-          <div className="relative z-10 py-6 space-y-4">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-white/15 animate-pulse" />
-              <div className="space-y-2 flex-1">
-                <div className="h-9 w-24 rounded-lg bg-white/15 animate-pulse" />
-                <div className="h-3.5 w-36 rounded bg-white/15 animate-pulse" />
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="h-12 rounded-xl bg-white/12 animate-pulse" />
-              ))}
-            </div>
-            <div className="grid grid-cols-3 gap-2 pt-2">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="h-16 rounded-xl bg-white/12 animate-pulse" />
-              ))}
-            </div>
-          </div>
-        ) : !weather ? (
-          <div className="relative z-10 py-8 text-center space-y-3">
-            <AlertCircle className="w-7 h-7 text-cyan-200 mx-auto" />
-            <p className="text-xs font-bold text-white/90">
-              No pudimos cargar el clima en este momento.
-            </p>
+        ) : !dolar ? (
+          <div className="flex items-center justify-between gap-2 py-2 px-1">
+            <span className="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+              <AlertCircle className="w-4 h-4 text-slate-400 shrink-0" />
+              No pudimos obtener las cotizaciones.
+            </span>
             <button
               type="button"
-              onClick={handleRetryWeather}
-              className="inline-flex items-center gap-1.5 bg-white text-[#0047BA] text-xs font-black px-4 py-2 rounded-xl cursor-pointer"
+              onClick={handleRefreshDolar}
+              className="inline-flex items-center gap-1 bg-[#0047BA] hover:bg-[#002878] text-white text-[11px] font-black px-3 py-1 rounded-lg cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
+              <RefreshCw className="w-3 h-3" />
               <span>Reintentar</span>
             </button>
           </div>
         ) : (
-          <>
-            {/* Center Hero */}
-            <div className="relative z-10 flex items-center justify-between gap-3 py-4">
-              <div className="flex items-center gap-3.5">
-                <div className="w-14 h-14 rounded-2xl bg-white/15 border border-white/20 backdrop-blur-xs flex items-center justify-center shrink-0 shadow-xs">
-                  <WeatherConditionIcon
-                    code={weather.weatherCode}
-                    isDay={weather.isDay}
-                    className="w-8 h-8"
-                  />
-                </div>
-                <div>
-                  <div className="text-4xl sm:text-5xl font-black tracking-tight leading-none tabular-nums">
-                    {weather.temperature}°
+          <div className="flex lg:grid lg:grid-cols-7 gap-1.5 overflow-x-auto scrollbar-none">
+            {dolar.rates.map((rate) => {
+              const isBlue = rate.casa === 'blue';
+              const shortLabel = SHORT_DOLAR_LABELS[rate.casa] || rate.label;
+              return (
+                <div
+                  key={rate.casa}
+                  title={`${rate.label} (${rate.sublabel}) — Compra: ${formatArs(rate.compra)} | Venta: ${formatArs(rate.venta)}`}
+                  className={`min-w-[104px] lg:min-w-0 shrink-0 rounded-xl px-2 xl:px-2.5 py-1.5 border flex flex-col justify-between transition-all ${
+                    isBlue
+                      ? 'bg-emerald-50/90 border-emerald-200/90'
+                      : 'bg-slate-50/85 hover:bg-white border-slate-200/80 hover:border-[#0047BA]/35'
+                  }`}
+                >
+                  <div className="flex items-center gap-1 min-w-0">
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${rate.accentDotClass}`} />
+                    <span
+                      className={`text-[10px] font-black uppercase tracking-wide truncate ${
+                        isBlue ? 'text-emerald-800' : 'text-slate-600'
+                      }`}
+                    >
+                      {shortLabel}
+                    </span>
                   </div>
-                  <p className="text-xs font-bold text-cyan-100 mt-1">
-                    {weather.conditionText}
-                  </p>
+
+                  <div className="mt-0.5">
+                    <span
+                      className={`text-xs xl:text-sm font-black tabular-nums leading-tight whitespace-nowrap block ${
+                        isBlue ? 'text-emerald-950' : 'text-slate-900'
+                      }`}
+                    >
+                      {formatArs(rate.venta)}
+                    </span>
+                    <span className="text-[10px] font-semibold text-slate-500 tabular-nums leading-tight whitespace-nowrap block">
+                      C: {formatArs(rate.compra)}
+                    </span>
+                  </div>
                 </div>
-              </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
-              <div className="text-right space-y-0.5 shrink-0">
-                <span className="text-[11px] font-semibold text-white/80 block tabular-nums">
-                  Sensación {weather.apparentTemperature}°
-                </span>
-                <span className="text-xs font-black text-cyan-200 block tabular-nums">
-                  Máx {weather.tempMaxToday}° · Mín {weather.tempMinToday}°
-                </span>
-              </div>
-            </div>
+      {/* =================================================================== */}
+      {/* CARD 2: CLIMA COMPACTO EN UNA SOLA FILA                             */}
+      {/* =================================================================== */}
+      <section
+        aria-label="Clima y Pronóstico Regional"
+        title={weatherTitle}
+        className="lg:col-span-3 bg-gradient-to-br from-[#002878] via-[#0047BA] to-[#0086A8] text-white rounded-2xl border border-[#0047BA]/30 shadow-xs px-3.5 py-2.5 flex flex-col justify-between gap-2 relative overflow-hidden min-w-0"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-8 -right-8 w-28 h-28 rounded-full bg-cyan-300/20 blur-xl"
+        />
 
-            {/* Metrics Strip */}
-            <div className="relative z-10 grid grid-cols-3 gap-2">
-              <div className="bg-white/12 border border-white/15 rounded-xl px-2.5 py-2 flex flex-col justify-between">
-                <span className="text-[10px] font-bold text-cyan-100/85 flex items-center gap-1">
-                  <Droplets className="w-3 h-3 text-cyan-200 shrink-0" />
-                  Humedad
-                </span>
-                <span className="text-xs sm:text-sm font-black text-white tabular-nums mt-0.5">
-                  {weather.humidity}%
-                </span>
-              </div>
-
-              <div className="bg-white/12 border border-white/15 rounded-xl px-2.5 py-2 flex flex-col justify-between">
-                <span className="text-[10px] font-bold text-cyan-100/85 flex items-center gap-1">
-                  <Wind className="w-3 h-3 text-cyan-200 shrink-0" />
-                  Viento
-                </span>
-                <span className="text-xs sm:text-sm font-black text-white tabular-nums mt-0.5">
-                  {weather.windSpeed} km/h
-                </span>
-              </div>
-
-              <div className="bg-white/12 border border-white/15 rounded-xl px-2.5 py-2 flex flex-col justify-between">
-                <span className="text-[10px] font-bold text-cyan-100/85 flex items-center gap-1">
-                  <CloudRain className="w-3 h-3 text-cyan-200 shrink-0" />
-                  Lluvia
-                </span>
-                <span className="text-xs sm:text-sm font-black text-white tabular-nums mt-0.5">
-                  {weather.rainProbToday}%
-                </span>
-              </div>
-            </div>
-
-            {/* 3-Day Forecast Strip */}
-            {weather.forecast.length > 0 && (
-              <div className="relative z-10 border-t border-white/15 pt-3 mt-3 grid grid-cols-3 gap-2">
-                {weather.forecast.map((day) => (
-                  <div
-                    key={day.date}
-                    className="bg-slate-950/20 border border-white/10 rounded-xl px-2 py-2 flex flex-col items-center text-center gap-1"
+        {/* Compact header: city tabs + today max/min */}
+        <div className="relative z-10 flex items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1 min-w-0">
+            <MapPin className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+            <div
+              role="tablist"
+              aria-label="Seleccionar ciudad del clima"
+              className="flex items-center gap-0.5 bg-slate-950/25 p-0.5 rounded-lg border border-white/10"
+            >
+              {WEATHER_CITIES.map((city) => {
+                const active = selectedCity === city.id;
+                return (
+                  <button
+                    key={city.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setSelectedCity(city.id)}
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-black transition-all cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-white text-[#0047BA] shadow-2xs'
+                        : 'text-white/80 hover:text-white hover:bg-white/10'
+                    }`}
                   >
-                    <span className="text-[10px] font-black uppercase tracking-wider text-cyan-100">
-                      {day.dayLabel}
-                    </span>
-                    <WeatherConditionIcon code={day.weatherCode} isDay className="w-4 h-4" />
-                    <span className="text-[11px] font-black text-white tabular-nums">
-                      {day.tempMax}°{' '}
-                      <span className="font-semibold text-white/70">/ {day.tempMin}°</span>
-                    </span>
-                    {day.rainProb >= 10 && (
-                      <span className="text-[9px] font-bold text-cyan-200 tabular-nums">
-                        {day.rainProb}% ll.
-                      </span>
-                    )}
-                  </div>
-                ))}
+                    {city.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {weather && (
+            <span className="text-[10px] font-bold text-cyan-200 tabular-nums whitespace-nowrap shrink-0">
+              {weather.tempMaxToday}°/{weather.tempMinToday}°
+            </span>
+          )}
+        </div>
+
+        {/* Compact weather body */}
+        {loadingWeather && !weather ? (
+          <div className="relative z-10 flex items-center justify-between gap-2 h-[54px]">
+            <div className="flex items-center gap-2">
+              <div className="w-10 h-10 rounded-xl bg-white/15 animate-pulse" />
+              <div className="space-y-1">
+                <div className="h-5 w-12 rounded bg-white/15 animate-pulse" />
+                <div className="h-3 w-16 rounded bg-white/15 animate-pulse" />
               </div>
-            )}
-          </>
+            </div>
+            <div className="h-10 w-16 rounded-lg bg-white/12 animate-pulse" />
+          </div>
+        ) : !weather ? (
+          <div className="relative z-10 flex items-center justify-between gap-2 h-[54px]">
+            <span className="text-[11px] font-bold text-white/90">Clima no disponible</span>
+            <button
+              type="button"
+              onClick={handleRetryWeather}
+              className="inline-flex items-center gap-1 bg-white text-[#0047BA] text-[10px] font-black px-2.5 py-1 rounded-lg cursor-pointer"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>Reintentar</span>
+            </button>
+          </div>
+        ) : (
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                <WeatherConditionIcon
+                  code={weather.weatherCode}
+                  isDay={weather.isDay}
+                  className="w-5 h-5"
+                />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl xl:text-[26px] font-black leading-none tracking-tight tabular-nums">
+                    {weather.temperature}°
+                  </span>
+                  <span className="text-[10px] font-semibold text-cyan-200/90 tabular-nums whitespace-nowrap">
+                    ST {weather.apparentTemperature}°
+                  </span>
+                </div>
+                <span className="text-[10px] font-bold text-cyan-100 block truncate max-w-[110px]">
+                  {weather.conditionText}
+                </span>
+              </div>
+            </div>
+
+            {/* Compact vertical metrics column */}
+            <div className="flex flex-col items-end justify-center gap-0.5 text-[10px] font-bold text-cyan-100 tabular-nums shrink-0 leading-tight">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <Droplets className="w-2.5 h-2.5 text-cyan-200 shrink-0" />
+                {weather.humidity}%
+              </span>
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <Wind className="w-2.5 h-2.5 text-cyan-200 shrink-0" />
+                {weather.windSpeed} km/h
+              </span>
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <CloudRain className="w-2.5 h-2.5 text-cyan-200 shrink-0" />
+                {weather.rainProbToday}%
+              </span>
+            </div>
+          </div>
         )}
       </section>
     </div>

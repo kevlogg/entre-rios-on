@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Newspaper, ArrowRight, Clock, MapPin, TrendingUp, Globe2, Sparkles } from 'lucide-react';
 import { CommunityEvent } from '@/types';
 import { MarketWeatherWidget } from '@/components/common/MarketWeatherWidget';
+import { curateDailyNewsMix, isReutersArticle } from '@/lib/utils/news-mix';
 
 interface FeaturedDailyNewsProps {
   articles: CommunityEvent[];
@@ -16,19 +17,14 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
 
   const [activeTab, setActiveTab] = useState<'all' | 'regional' | 'reuters'>('all');
 
-  // Hasta 10 noticias principales
-  const topTen = articles.slice(0, 10);
-
-  const isReutersStory = (item: CommunityEvent) => {
-    const loc = (item.cityName || item.location || '').toLowerCase();
-    const full = (item.fullStory || '').toLowerCase();
-    const author = (item.author?.name || '').toLowerCase();
-    return loc.includes('reuters') || full.includes('portal:reuters') || author.includes('internacional');
-  };
+  // Hasta 10 noticias principales: máximo 3 de Reuters mezcladas entre 7 portales regionales
+  const topTen = curateDailyNewsMix(articles, 10, 3);
+  const reutersCount = topTen.filter(isReutersArticle).length;
+  const regionalCount = topTen.length - reutersCount;
 
   const filteredArticles = topTen.filter((item) => {
     if (activeTab === 'all') return true;
-    const isR = isReutersStory(item);
+    const isR = isReutersArticle(item);
     if (activeTab === 'reuters') return isR;
     return !isR;
   });
@@ -84,7 +80,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Santa Fe & Región
+            Santa Fe & Región ({regionalCount})
           </button>
           <button
             type="button"
@@ -96,7 +92,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
             }`}
           >
             <Globe2 className="w-3.5 h-3.5 text-[#00ADB5]" />
-            <span>Reuters</span>
+            <span>Reuters ({reutersCount})</span>
           </button>
         </div>
       </div>
@@ -128,7 +124,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
                   {mainArticle.category}
                 </span>
                 <span className="bg-slate-900/80 backdrop-blur-md text-white text-[11px] font-bold px-2.5 py-1 rounded-xl flex items-center gap-1 border border-white/20">
-                  {isReutersStory(mainArticle) ? (
+                  {isReutersArticle(mainArticle) ? (
                     <>
                       <Globe2 className="w-3 h-3 text-[#00ADB5]" />
                       <span>Reuters Internacional</span>
@@ -214,7 +210,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
                       {item.category}
                     </span>
                     <span className="text-slate-500 font-semibold truncate max-w-[110px] flex items-center gap-1">
-                      {isReutersStory(item) ? (
+                      {isReutersArticle(item) ? (
                         <>
                           <Globe2 className="w-2.5 h-2.5 text-[#00ADB5]" />
                           <span>Reuters</span>
@@ -295,7 +291,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
 
                   <div className="space-y-1">
                     <span className="text-[10px] font-bold text-slate-500 flex items-center gap-1">
-                      {isReutersStory(item) ? (
+                      {isReutersArticle(item) ? (
                         <>
                           <Globe2 className="w-2.5 h-2.5 text-[#00ADB5]" />
                           <span>Reuters</span>

@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { interleaveNewsLists } from '@/lib/utils/news-mix';
 
 export interface RegionalPortalSource {
   id: string;
@@ -51,7 +52,25 @@ export const REGIONAL_PORTALS: RegionalPortalSource[] = [
     defaultCityId: 'santa-fe-capital',
     provinceId: 'santa-fe',
   },
+  {
+    id: 'diarioriouruguay',
+    name: 'Diario Río Uruguay',
+    url: 'https://www.diarioriouruguay.com.ar/',
+    defaultCityName: 'Concordia',
+    defaultCityId: 'concordia',
+    provinceId: 'entre-rios',
+  },
+  {
+    id: 'eldiaonline',
+    name: 'El Día Online',
+    url: 'https://www.eldiaonline.com/',
+    defaultCityName: 'Gualeguaychú',
+    defaultCityId: 'gualeguaychu',
+    provinceId: 'entre-rios',
+  },
 ];
+
+const REUTERS_DAILY_LIMIT = 3;
 
 interface RawScrapedStory {
   portalId: string;
@@ -499,10 +518,10 @@ export async function scrapeReutersTopStories(limit: number = 5): Promise<RawScr
 }
 
 /**
- * Main function: Syncs exactly 10 news articles daily:
- * - 5 from Regional Portals (El Once, El Litoral, Aire de Santa Fe, Rosario3, Uno Santa Fe)
- * - 5 from Reuters (Internacional, Finanzas & Actualidad)
- * Rewrites them with Gemini and saves them to Supabase.
+ * Main function: Syncs 10 news articles daily:
+ * - 7 from distinct Regional Portals (El Once, El Litoral, Aire de Santa Fe, Rosario3, Uno Santa Fe, Diario Río Uruguay, El Día Online)
+ * - 3 from Reuters (Internacional, Finanzas & Actualidad)
+ * Interleaves insertion order so `created_at DESC` serves a balanced regional/international mix.
  */
 export async function syncDailyRegionalNews(force = false): Promise<{
   success: boolean;
@@ -554,15 +573,19 @@ export async function syncDailyRegionalNews(force = false): Promise<{
     }
   });
 
+  const isStoryDuplicate = (scraped: RawScrapedStory) => {
+    const cleanUrl = scraped.articleUrl.toLowerCase().trim();
+    const isUrlDup = Boolean(cleanUrl && !cleanUrl.endsWith('/#') && !cleanUrl.endsWith('#') && existingUrls.has(cleanUrl));
+    const isImgDup = Boolean(scraped.imageUrl && existingImages.has(scraped.imageUrl));
+    const isTitleDup = existingTitles.has(scraped.originalTitle.toLowerCase().trim());
+    return isUrlDup || isImgDup || isTitleDup;
+  };
+
   // Helper para procesar y guardar una noticia
   const processStory = async (scraped: RawScrapedStory) => {
     try {
       const cleanUrl = scraped.articleUrl.toLowerCase().trim();
-      const isUrlDup = cleanUrl && !cleanUrl.endsWith('/#') && !cleanUrl.endsWith('#') && existingUrls.has(cleanUrl);
-      const isImgDup = scraped.imageUrl && existingImages.has(scraped.imageUrl);
-      const isTitleDup = existingTitles.has(scraped.originalTitle.toLowerCase().trim());
-
-      if (isUrlDup || isImgDup || isTitleDup) {
+      if (isStoryDuplicate(scraped)) {
         return { portal: scraped.portalName, title: scraped.originalTitle, success: true, error: 'Ya procesada anteriormente' };
       }
 
@@ -627,46 +650,43 @@ export async function syncDailyRegionalNews(force = false): Promise<{
     }
   };
 
-  // 2. Procesar Portales Regionales (5 noticias)
-  const processPortal = async (portal: RegionalPortalSource, index: number) => {
-    if (index > 0) {
-      await new Promise((r) => setTimeout(r, index * 300));
-    }
-
-    try {
-      if (!force && syncedPortalsToday.has(portal.id)) {
-        return {
-          portal: portal.name,
-          title: 'Ya sincronizado hoy',
-          success: true,
-          error: 'Portal ya cuenta con informe publicado para el día de hoy',
-        };
+  // Phase A: Scrape pending Regional Portals in parallel (up to 7 distinct portals)
+  const regionalScraped: RawScrapedStory[] = [];
+  const settledRegional = await Promise.allSettled(
+    REGIONAL_PORTALS.map(async (portal, index) => {
+      if (index > 0) {
+        await new Promise((r) => setTimeout(r, index * 200));
       }
-
+      if (!force && syncedPortalsToday.has(portal.id)) {
+        return { status: 'skipped' as const, portal };
+      }
       const scraped = await scrapePortalTopStory(portal);
       if (!scraped) {
-        return { portal: portal.name, title: 'No se pudo obtener noticia', success: false, error: 'Scraping falló' };
+        return { status: 'failed' as const, portal };
       }
-
-      const res = await processStory(scraped);
-      if (res.success && !res.error) {
-        syncedPortalsToday.add(portal.id);
-      }
-      return res;
-    } catch (err) {
-      return { portal: portal.name, title: '', success: false, error: (err as Error).message };
-    }
-  };
-
-  const settledRegional = await Promise.allSettled(
-    REGIONAL_PORTALS.map((portal, idx) => processPortal(portal, idx))
+      return { status: 'ready' as const, portal, scraped };
+    })
   );
 
   settledRegional.forEach((res, i) => {
     if (res.status === 'fulfilled') {
-      results.push(res.value);
-      if (res.value.success && !res.value.error) {
-        importedCount++;
+      const val = res.value;
+      if (val.status === 'skipped') {
+        results.push({
+          portal: val.portal.name,
+          title: 'Ya sincronizado hoy',
+          success: true,
+          error: 'Portal ya cuenta con informe publicado para el día de hoy',
+        });
+      } else if (val.status === 'failed') {
+        results.push({
+          portal: val.portal.name,
+          title: 'No se pudo obtener noticia',
+          success: false,
+          error: 'Scraping falló',
+        });
+      } else {
+        regionalScraped.push(val.scraped);
       }
     } else {
       results.push({
@@ -678,30 +698,23 @@ export async function syncDailyRegionalNews(force = false): Promise<{
     }
   });
 
-  // 3. Procesar Noticias de Reuters (5 noticias internacionales)
+  // Phase B: Scrape Reuters (capped at REUTERS_DAILY_LIMIT = 3 daily)
+  const reutersScraped: RawScrapedStory[] = [];
   try {
-    const reutersNeeded = force ? 5 : Math.max(0, 5 - reutersSyncedToday);
+    const reutersNeeded = force ? REUTERS_DAILY_LIMIT : Math.max(0, REUTERS_DAILY_LIMIT - reutersSyncedToday);
     if (reutersNeeded > 0) {
-      const scrapedReuters = await scrapeReutersTopStories(8); // obtener pool de 8 para filtrar hasta 5
-      let reutersImported = 0;
-
-      for (let i = 0; i < scrapedReuters.length && reutersImported < reutersNeeded; i++) {
-        const item = scrapedReuters[i];
-        const res = await processStory(item);
-        results.push(res);
-        if (res.success && !res.error) {
-          reutersImported++;
-          importedCount++;
-        }
-        // Breve pausa para respetar rate limit de Gemini
-        await new Promise((r) => setTimeout(r, 400));
+      const pool = await scrapeReutersTopStories(6);
+      for (const item of pool) {
+        if (reutersScraped.length >= reutersNeeded) break;
+        if (isStoryDuplicate(item)) continue;
+        reutersScraped.push(item);
       }
     } else {
       results.push({
         portal: 'Reuters',
         title: 'Ya sincronizadas hoy',
         success: true,
-        error: 'Reuters ya cuenta con sus 5 informes publicados para el día de hoy',
+        error: `Reuters ya cuenta con sus ${REUTERS_DAILY_LIMIT} informes publicados para el día de hoy`,
       });
     }
   } catch (err) {
@@ -711,6 +724,24 @@ export async function syncDailyRegionalNews(force = false): Promise<{
       success: false,
       error: (err as Error).message,
     });
+  }
+
+  // Phase C: Interleave [R, R, Reu, R, R, Reu, R, R, Reu, R] and insert in REVERSE order
+  // so `created_at DESC` naturally returns the mixed order with a regional headline first.
+  const orderedQueue = interleaveNewsLists(regionalScraped, reutersScraped);
+  for (let i = orderedQueue.length - 1; i >= 0; i--) {
+    const item = orderedQueue[i];
+    const res = await processStory(item);
+    results.push(res);
+    if (res.success && !res.error) {
+      importedCount++;
+      if (item.portalId !== 'reuters') {
+        syncedPortalsToday.add(item.portalId);
+      }
+    }
+    if (i > 0) {
+      await new Promise((r) => setTimeout(r, 350));
+    }
   }
 
   return {

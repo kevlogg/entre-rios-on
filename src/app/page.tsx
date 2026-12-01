@@ -19,6 +19,7 @@ import {
 import { ClientHeader } from '@/components/layout/ClientHeader';
 import { ClientFooter } from '@/components/layout/ClientFooter';
 import { FeaturedDailyNews } from '@/components/home/FeaturedDailyNews';
+import { curateDailyNewsMix } from '@/lib/utils/news-mix';
 import { 
   getUpcomingEvents, 
   getTourismServices, 
@@ -172,7 +173,7 @@ export default async function CommunityHomePage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {events.slice(0, 6).map((evt) => (
+            {curateDailyNewsMix(events, 6, 1).map((evt) => (
               <article
                 key={evt.id}
                 className="group bg-white rounded-3xl overflow-hidden border border-slate-200/90 shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between"
