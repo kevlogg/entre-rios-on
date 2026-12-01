@@ -76,7 +76,7 @@ interface RewrittenStory {
 }
 
 const FALLBACK_IMAGES: Record<string, string> = {
-  'santa-fe-capital': '/images/city-santa-fe.jpg',
+  'santa-fe-capital': '/images/city-santa-fe-capital.jpg',
   'rosario': '/images/city-rosario.jpg',
   'parana': '/images/city-parana.jpg',
   'concordia': '/images/city-concordia.jpg',
@@ -84,6 +84,20 @@ const FALLBACK_IMAGES: Record<string, string> = {
   'gualeguaychu': '/images/city-gualeguaychu.jpg',
   'default': '/images/commerce-bodega.jpg',
 };
+
+/**
+ * Normalizes Bing News thumbnail URLs (`bing.com/th`) to full-bleed 1200x630 HD
+ * using `c=7&rs=1` (crop-to-fill) instead of `c=14` (which adds white padding bars).
+ */
+function normalizeBingThumbUrl(rawUrl: string): string {
+  const clean = (rawUrl || '').split('#')[0].trim().replace(/^http:\/\//i, 'https://');
+  if (!clean) return '';
+  if (clean.includes('bing.com/th')) {
+    const base = clean.split('&')[0];
+    return `${base}&w=1200&h=630&c=7&rs=1&qlt=95`;
+  }
+  return clean;
+}
 
 /**
  * Scrapes the primary featured headline from a regional portal
@@ -369,8 +383,8 @@ async function persistImageToSupabaseStorage(
     // Reemplazar thumbnails de 300x200 o 248x166 por el banner maestro 1300x655
     targetUrl = cleanUrl.replace(/_([0-9]+x[0-9]+)__/, '_1300x655__');
   } else if (portalId === 'reuters' && targetUrl.includes('bing.com/th')) {
-    // Asegurar máxima resolución 1200x630 para notas de Reuters
-    targetUrl = `${cleanUrl.split('&')[0]}&w=1200&h=630&c=14`;
+    // Asegurar máxima resolución 1200x630 sin bordes blancos para notas de Reuters
+    targetUrl = normalizeBingThumbUrl(cleanUrl);
   }
 
   try {
@@ -460,10 +474,7 @@ export async function scrapeReutersTopStories(limit: number = 5): Promise<RawScr
         } catch { }
       }
 
-      let imageUrl = rawImg;
-      if (imageUrl && imageUrl.includes('bing.com/th')) {
-        imageUrl = `${imageUrl.split('&')[0]}&w=1200&h=630&c=14`;
-      }
+      const imageUrl = rawImg ? normalizeBingThumbUrl(rawImg) : '';
 
       if (title && articleUrl && articleUrl.includes('reuters.com')) {
         rawStories.push({

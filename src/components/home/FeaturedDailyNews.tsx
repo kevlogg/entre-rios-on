@@ -112,7 +112,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
             {/* Foto de Portada Grande con resolución HD garantizada */}
             <div className="relative w-full h-56 sm:h-72 lg:h-80 bg-slate-900 overflow-hidden shrink-0">
               <Image
-                src={mainArticle.imageUrl || '/images/city-santa-fe.jpg'}
+                src={mainArticle.imageUrl || '/images/city-santa-fe-capital.jpg'}
                 alt={mainArticle.title}
                 fill
                 priority
@@ -196,7 +196,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
               {/* Thumbnail Cuadrado */}
               <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-slate-100 shrink-0 border border-slate-200/80">
                 <Image
-                  src={item.imageUrl || '/images/city-santa-fe.jpg'}
+                  src={item.imageUrl || '/images/city-santa-fe-capital.jpg'}
                   alt={item.title}
                   fill
                   sizes="(max-width: 640px) 160px, 200px"
@@ -279,7 +279,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
                 <div className="space-y-2.5">
                   <div className="relative h-28 w-full rounded-xl overflow-hidden bg-slate-100 border border-slate-200/70">
                     <Image
-                      src={item.imageUrl || '/images/city-santa-fe.jpg'}
+                      src={item.imageUrl || '/images/city-santa-fe-capital.jpg'}
                       alt={item.title}
                       fill
                       sizes="(max-width: 640px) 100vw, 20vw"

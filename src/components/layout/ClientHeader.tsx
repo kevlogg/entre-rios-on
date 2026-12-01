@@ -1194,7 +1194,7 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
             </div>
           ) : (
             <div className="border-b border-slate-300/80 pb-3">
-              <MarketWeatherWidget variant="banner" />
+              <MarketWeatherWidget variant="drawer" />
             </div>
           )}
 
