@@ -6,8 +6,7 @@ import { getAllCommerces } from '@/lib/dal/portal';
 import { MapPin, Store, CheckCircle, ArrowLeft, MessageCircle } from 'lucide-react';
 import { DynamicLayoutWrapper } from '@/components/layout/DynamicLayoutWrapper';
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: 'Comercios e Industria Adherida | ON MÁS Portal',

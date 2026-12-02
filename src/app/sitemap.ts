@@ -2,6 +2,8 @@ import { MetadataRoute } from 'next';
 import { getAllCommerces, getUpcomingEvents, getFeaturedProducts } from '@/lib/dal/portal';
 import { PROVINCES, ALL_CITIES, VALID_SECTION_SLUGS } from '@/lib/constants/locations';
 
+export const revalidate = 86400;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://onmasportal.com.ar';
 

@@ -7,7 +7,7 @@ import { ClientFooter } from '@/components/layout/ClientFooter';
 import { getProvinceBySlug, getCityBySlug, ALL_CITIES } from '@/lib/constants/locations';
 import { City } from '@/types';
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 interface CityHubPageProps {
   params: Promise<{ provincia: string; ciudad: string }>;

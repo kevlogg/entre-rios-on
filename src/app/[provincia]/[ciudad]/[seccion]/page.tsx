@@ -11,7 +11,7 @@ import EmpleosPage from '@/app/empleos/page';
 import NovedadesPage from '@/app/novedades/page';
 import TurismoPage from '@/app/turismo/page';
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 interface GeoSectionPageProps {
   params: Promise<{ provincia: string; ciudad: string; seccion: string }>;

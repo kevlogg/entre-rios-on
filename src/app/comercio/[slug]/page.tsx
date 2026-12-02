@@ -10,8 +10,7 @@ import { JsonLd } from '@/components/common/JsonLd';
 import { ProfileViewTracker } from '@/components/common/ProfileViewTracker';
 import { FavoriteButton } from '@/components/common/FavoriteButton';
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+export const revalidate = 3600;
 
 interface PageProps {
   params: Promise<{ slug: string }>;
