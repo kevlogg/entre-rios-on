@@ -154,7 +154,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
             <div className="p-5 sm:p-7 flex-1 flex flex-col justify-between space-y-4">
               <div className="space-y-2.5">
                 <h3 className="text-xl sm:text-2xl font-black text-slate-900 group-hover:text-[#0047BA] transition-colors leading-snug">
-                  <Link href={`/novedades/${mainArticle.id}`}>
+                  <Link href={`/novedades/${mainArticle.id}`} prefetch={false}>
                     {mainArticle.title}
                   </Link>
                 </h3>
@@ -170,6 +170,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
                 </span>
                 <Link
                   href={`/novedades/${mainArticle.id}`}
+                  prefetch={false}
                   className="inline-flex items-center gap-2 bg-gradient-to-r from-[#0047BA] via-[#005FE3] to-[#00ADB5] hover:opacity-95 text-white font-black text-xs sm:text-sm px-5 py-2.5 rounded-xl shadow-md transition-all active:scale-95 group/btn cursor-pointer"
                 >
                   <span>Ver nota completa</span>
@@ -223,7 +224,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
 
                   {/* Titular */}
                   <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 group-hover:text-[#0047BA] transition-colors leading-snug line-clamp-2">
-                    <Link href={`/novedades/${item.id}`}>
+                    <Link href={`/novedades/${item.id}`} prefetch={false}>
                       {item.title}
                     </Link>
                   </h4>
@@ -237,6 +238,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
 
                   <Link
                     href={`/novedades/${item.id}`}
+                    prefetch={false}
                     className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-black text-[#0047BA] hover:text-[#00ADB5] bg-blue-50/80 hover:bg-blue-100 px-2.5 py-1 rounded-lg transition-colors cursor-pointer group/btn"
                     title={`Leer: ${item.title}`}
                   >
@@ -304,7 +306,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
                       )}
                     </span>
                     <h5 className="text-xs font-black text-slate-900 group-hover:text-[#0047BA] transition-colors leading-snug line-clamp-2">
-                      <Link href={`/novedades/${item.id}`}>
+                      <Link href={`/novedades/${item.id}`} prefetch={false}>
                         {item.title}
                       </Link>
                     </h5>
@@ -320,6 +322,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
                   </span>
                   <Link
                     href={`/novedades/${item.id}`}
+                    prefetch={false}
                     className="text-[11px] font-black text-[#0047BA] hover:text-[#00ADB5] flex items-center gap-0.5"
                   >
                     <span>Leer</span>

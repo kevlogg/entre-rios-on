@@ -175,7 +175,7 @@ export function ClientFooter({ portal = 'auto' }: ClientFooterProps = {}) {
               <li><Link href="/catalogo" className="hover:text-[#0047BA] transition-colors">Catálogo de Productos</Link></li>
               <li><Link href="/comercios" className="hover:text-[#0047BA] transition-colors">Comercios e Industria</Link></li>
               <li><Link href="/oportunidades" className="hover:text-[#0047BA] transition-colors">Ofertas & Promociones</Link></li>
-              <li><Link href="/planes" className="hover:text-[#0047BA] transition-colors">Planes para Comercios</Link></li>
+              <li><Link href="/planes" prefetch={false} className="hover:text-[#0047BA] transition-colors">Planes para Comercios</Link></li>
               <li><Link href="/vender-on" className="hover:text-[#0047BA] transition-colors">Sumar mi Negocio</Link></li>
             </ul>
           </div>

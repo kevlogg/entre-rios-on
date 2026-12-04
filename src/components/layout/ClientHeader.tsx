@@ -914,6 +914,7 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
             ) : (
               <Link
                 href="/planes"
+                prefetch={false}
                 className="hidden md:flex items-center gap-2 text-xs sm:text-sm font-black text-slate-900 bg-white/80 hover:bg-white border border-slate-300 hover:border-[#0047BA]/50 shadow-2xs hover:shadow-xs transition-all py-1.5 px-3 rounded-xl group cursor-pointer"
               >
                 <div className="w-6 h-6 rounded-lg bg-gradient-to-tr from-[#00ADB5] via-[#0047BA] to-[#7B2CBF] text-white flex items-center justify-center shadow-xs shrink-0 group-hover:scale-110 transition-transform">
@@ -1243,6 +1244,7 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
             ) : (
               <Link
                 href="/planes"
+                prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
                 className="flex-1 text-center py-2.5 bg-gradient-to-r from-[#0047BA] via-[#6C1CD1] to-[#E5007D] text-white text-xs font-black rounded-xl shadow-sm flex items-center justify-center gap-2"
               >

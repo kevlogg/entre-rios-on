@@ -219,6 +219,7 @@ export default async function CommunityHomePage() {
                 <div className="p-5 pt-0">
                   <Link
                     href={`/novedades/${evt.id}`}
+                    prefetch={false}
                     className="w-full inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-[#0047BA] hover:text-white text-slate-800 text-xs font-black py-2.5 rounded-xl transition-colors"
                   >
                     <span>Leer nota completa</span>

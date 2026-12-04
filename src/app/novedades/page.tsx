@@ -371,6 +371,7 @@ export default function NovedadesPage() {
                     <span className="text-xs font-semibold text-slate-500">{evt.author?.name || 'Redacción ON MÁS'}</span>
                     <Link
                       href={`/novedades/${evt.id}`}
+                      prefetch={false}
                       className="bg-cyan-50 hover:bg-cyan-100 text-[#0047BA] px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-colors"
                     >
                       Ver Detalle

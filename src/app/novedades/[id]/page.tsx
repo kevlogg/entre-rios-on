@@ -8,7 +8,12 @@ import { Calendar, MapPin, Clock, ArrowLeft, Share2, Newspaper } from 'lucide-re
 import { DynamicLayoutWrapper } from '@/components/layout/DynamicLayoutWrapper';
 import { JsonLd } from '@/components/common/JsonLd';
 
-export const revalidate = 3600; // 1 hora de caché ISR
+export const revalidate = 21600; // 6 horas de caché ISR
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 interface PageProps {
   params: Promise<{ id: string }>;
