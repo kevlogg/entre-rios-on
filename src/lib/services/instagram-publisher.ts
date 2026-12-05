@@ -9,12 +9,20 @@ const IG_REFRESH_URL = 'https://graph.instagram.com/refresh_access_token';
 const IG_AUTHORIZE_URL = 'https://www.instagram.com/oauth/authorize';
 const IG_TOKEN_URL = 'https://api.instagram.com/oauth/access_token';
 const IG_EXCHANGE_URL = 'https://graph.instagram.com/access_token';
+const FB_GRAPH_BASE = 'https://graph.facebook.com/v22.0';
+const FB_OAUTH_DIALOG_URL = 'https://www.facebook.com/v22.0/dialog/oauth';
+
+function getGraphBaseForToken(accessToken: string): string {
+  return accessToken.trim().startsWith('IG') ? IG_GRAPH_BASE : FB_GRAPH_BASE;
+}
 
 export interface InstagramConnectionStatus {
   connected: boolean;
   source: 'db' | 'env' | 'none';
   migrationReady: boolean;
   oauthConfigured: boolean;
+  oauthMode: 'unified' | 'instagram';
+  isPermanentToken: boolean;
   callbackUrl: string;
   igUserId?: string;
   igUsername?: string | null;
@@ -102,8 +110,170 @@ function mapDbRowToCommunityEvent(row: any): CommunityEvent {
   };
 }
 
+async function resolveFacebookGraphInstagramAccount(
+  accessToken: string,
+  appId?: string,
+  appSecret?: string
+): Promise<{
+  valid: boolean;
+  igUserId?: string;
+  username?: string;
+  accountType?: string;
+  error?: string;
+}> {
+  const token = accessToken.trim();
+
+  // 1. Inspect granular_scopes via /debug_token (fastest & works even without Pages)
+  if (appId && appSecret) {
+    try {
+      const dbgRes = await fetch(
+        `${FB_GRAPH_BASE}/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(
+          `${appId}|${appSecret}`
+        )}`,
+        { cache: 'no-store' }
+      );
+      const dbgJson = await dbgRes.json().catch(() => ({}));
+      if (dbgJson?.data?.is_valid === false) {
+        return {
+          valid: false,
+          error: dbgJson?.data?.error?.message || 'El token de Meta no es válido o fue revocado.',
+        };
+      }
+      const scopes: any[] = Array.isArray(dbgJson?.data?.granular_scopes) ? dbgJson.data.granular_scopes : [];
+      const igScope = scopes.find(
+        (s) =>
+          (s?.scope === 'instagram_content_publish' || s?.scope === 'instagram_basic') &&
+          Array.isArray(s?.target_ids) &&
+          s.target_ids.length > 0
+      );
+      const targetId = igScope?.target_ids?.[0] ? String(igScope.target_ids[0]) : '';
+      if (targetId) {
+        const infoRes = await fetch(
+          `${FB_GRAPH_BASE}/${encodeURIComponent(targetId)}?fields=id,username,name&access_token=${encodeURIComponent(
+            token
+          )}`,
+          { cache: 'no-store' }
+        );
+        const info = await infoRes.json().catch(() => ({}));
+        return {
+          valid: true,
+          igUserId: targetId,
+          username: info?.username || info?.name || undefined,
+          accountType: 'UNIFIED_SUAT',
+        };
+      }
+    } catch {
+      // fall through to direct graph endpoints
+    }
+  }
+
+  // 2. Unified Login assigned Instagram accounts
+  try {
+    const res = await fetch(
+      `${FB_GRAPH_BASE}/me/assigned_instagram_accounts?fields=id,username,name&access_token=${encodeURIComponent(
+        token
+      )}`,
+      { cache: 'no-store' }
+    );
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && Array.isArray(json?.data) && json.data[0]?.id) {
+      return {
+        valid: true,
+        igUserId: String(json.data[0].id),
+        username: json.data[0].username || json.data[0].name || undefined,
+        accountType: 'UNIFIED_SUAT',
+      };
+    }
+  } catch {
+    // ignore
+  }
+
+  // 3. Facebook Pages linked Instagram Business account
+  try {
+    const res = await fetch(
+      `${FB_GRAPH_BASE}/me/accounts?fields=id,name,instagram_business_account{id,username}&access_token=${encodeURIComponent(
+        token
+      )}`,
+      { cache: 'no-store' }
+    );
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && Array.isArray(json?.data)) {
+      const pageWithIg = json.data.find((p: any) => p?.instagram_business_account?.id);
+      if (pageWithIg?.instagram_business_account?.id) {
+        return {
+          valid: true,
+          igUserId: String(pageWithIg.instagram_business_account.id),
+          username: pageWithIg.instagram_business_account.username || undefined,
+          accountType: 'UNIFIED_SUAT',
+        };
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // 4. Business portfolio owned/client Instagram accounts
+  try {
+    const res = await fetch(
+      `${FB_GRAPH_BASE}/me/businesses?fields=id,name,owned_instagram_accounts{id,username},client_instagram_accounts{id,username}&access_token=${encodeURIComponent(
+        token
+      )}`,
+      { cache: 'no-store' }
+    );
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && Array.isArray(json?.data)) {
+      for (const biz of json.data) {
+        const owned = biz?.owned_instagram_accounts?.data?.[0];
+        const client = biz?.client_instagram_accounts?.data?.[0];
+        const acct = owned || client;
+        if (acct?.id) {
+          return {
+            valid: true,
+            igUserId: String(acct.id),
+            username: acct.username || undefined,
+            accountType: 'UNIFIED_SUAT',
+          };
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // 5. Explicit IG_USER_ID fallback
+  const fallbackIgId = (process.env.IG_USER_ID || '').trim();
+  if (fallbackIgId) {
+    try {
+      const res = await fetch(
+        `${FB_GRAPH_BASE}/${encodeURIComponent(fallbackIgId)}?fields=id,username&access_token=${encodeURIComponent(
+          token
+        )}`,
+        { cache: 'no-store' }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json?.id) {
+        return {
+          valid: true,
+          igUserId: String(json.id),
+          username: json.username || undefined,
+          accountType: 'UNIFIED_SUAT',
+        };
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  return {
+    valid: false,
+    error:
+      'No se encontró ninguna cuenta profesional de Instagram vinculada a este token. Asegurate de seleccionar la cuenta de Instagram en la ventana de inicio de sesión.',
+  };
+}
+
 /**
- * Verifies an Instagram Login API token against `graph.instagram.com/v22.0/me`.
+ * Verifies either an Instagram Login token (`IG...` via `graph.instagram.com`)
+ * or a Unified Login SUAT (`EAA...` via `graph.facebook.com`).
  */
 export async function verifyInstagramToken(accessToken: string): Promise<{
   valid: boolean;
@@ -115,6 +285,11 @@ export async function verifyInstagramToken(accessToken: string): Promise<{
   const token = (accessToken || '').trim();
   if (!token) {
     return { valid: false, error: 'El token de Instagram está vacío.' };
+  }
+
+  if (!token.startsWith('IG')) {
+    const oauth = getInstagramOAuthConfig();
+    return await resolveFacebookGraphInstagramAccount(token, oauth.appId, oauth.appSecret);
   }
 
   try {
@@ -271,6 +446,8 @@ export async function getInstagramConnectionStatus(): Promise<InstagramConnectio
       source: 'none',
       migrationReady,
       oauthConfigured: oauth.configured,
+      oauthMode: oauth.mode,
+      isPermanentToken: false,
       callbackUrl: oauth.redirectUri,
       autoPublishEnabled: false,
       dailyLimit: 10,
@@ -284,11 +461,17 @@ export async function getInstagramConnectionStatus(): Promise<InstagramConnectio
     daysUntilExpiry = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
   }
 
+  const isPermanentToken =
+    connection.source === 'db' &&
+    (!connection.tokenExpiresAt || !connection.accessToken.startsWith('IG'));
+
   return {
     connected: true,
     source: connection.source,
     migrationReady,
     oauthConfigured: oauth.configured,
+    oauthMode: oauth.mode,
+    isPermanentToken,
     callbackUrl: oauth.redirectUri,
     igUserId: connection.igUserId,
     igUsername: connection.igUsername,
@@ -306,7 +489,7 @@ export async function saveInstagramConnection(params: {
   accessToken: string;
   autoPublishEnabled?: boolean;
   dailyLimit?: number;
-  expiresInSec?: number;
+  expiresInSec?: number | null;
 }): Promise<{
   success: boolean;
   message: string;
@@ -331,8 +514,14 @@ export async function saveInstagramConnection(params: {
   }
 
   const now = new Date();
-  const ttlSec = params.expiresInSec && params.expiresInSec > 0 ? params.expiresInSec : 60 * 24 * 60 * 60;
-  const expiresAt = new Date(now.getTime() + ttlSec * 1000).toISOString();
+  let expiresAt: string | null;
+  if (params.expiresInSec === null || !token.startsWith('IG')) {
+    // Unified Login System User Access Token (SUAT) never expires
+    expiresAt = null;
+  } else {
+    const ttlSec = params.expiresInSec && params.expiresInSec > 0 ? params.expiresInSec : 60 * 24 * 60 * 60;
+    expiresAt = new Date(now.getTime() + ttlSec * 1000).toISOString();
+  }
   const dailyLimit = Math.min(25, Math.max(1, Number(params.dailyLimit ?? 10)));
 
   const { error } = await supabase.from('instagram_connection').upsert({
@@ -423,6 +612,14 @@ export async function refreshInstagramTokenIfNeeded(force = false): Promise<{
     return {
       refreshed: false,
       message: 'El token proviene de variables de entorno; conectalo desde /superadmin para auto-renovarlo.',
+    };
+  }
+
+  if (!connection.accessToken.startsWith('IG') || connection.tokenExpiresAt === null) {
+    return {
+      refreshed: false,
+      message: 'Token de Usuario del Sistema (SUAT): no caduca, no requiere renovación.',
+      tokenExpiresAt: null,
     };
   }
 
@@ -620,10 +817,14 @@ async function uploadInstagramCardToStorage(article: CommunityEvent, isReuters: 
   return pubData.publicUrl;
 }
 
-async function waitForIgContainerReady(creationId: string, accessToken: string): Promise<void> {
+async function waitForIgContainerReady(
+  graphBase: string,
+  creationId: string,
+  accessToken: string
+): Promise<void> {
   for (let attempt = 0; attempt < 10; attempt++) {
     const res = await fetch(
-      `${IG_GRAPH_BASE}/${creationId}?fields=status_code,status&access_token=${encodeURIComponent(accessToken)}`,
+      `${graphBase}/${creationId}?fields=status_code,status&access_token=${encodeURIComponent(accessToken)}`,
       { cache: 'no-store' }
     );
     const data = await res.json().catch(() => ({}));
@@ -696,6 +897,7 @@ export async function publishArticleToInstagram(
 
   // Re-read in case token was just refreshed
   const latestConn = (await getActiveInstagramConnection()).connection || connection;
+  const graphBase = getGraphBaseForToken(latestConn.accessToken);
   const isReuters = isReutersArticle(article);
 
   try {
@@ -711,7 +913,7 @@ export async function publishArticleToInstagram(
       access_token: latestConn.accessToken,
     });
 
-    const createRes = await fetch(`${IG_GRAPH_BASE}/${latestConn.igUserId}/media`, {
+    const createRes = await fetch(`${graphBase}/${latestConn.igUserId}/media`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: createParams.toString(),
@@ -726,7 +928,7 @@ export async function publishArticleToInstagram(
     const creationId = String(createData.id);
 
     // Step 2: Poll container status until FINISHED
-    await waitForIgContainerReady(creationId, latestConn.accessToken);
+    await waitForIgContainerReady(graphBase, creationId, latestConn.accessToken);
 
     // Step 3: Publish container
     const publishParams = new URLSearchParams({
@@ -734,7 +936,7 @@ export async function publishArticleToInstagram(
       access_token: latestConn.accessToken,
     });
 
-    const publishRes = await fetch(`${IG_GRAPH_BASE}/${latestConn.igUserId}/media_publish`, {
+    const publishRes = await fetch(`${graphBase}/${latestConn.igUserId}/media_publish`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: publishParams.toString(),
@@ -752,7 +954,7 @@ export async function publishArticleToInstagram(
     let igPermalink: string | null = null;
     try {
       const permRes = await fetch(
-        `${IG_GRAPH_BASE}/${igMediaId}?fields=permalink&access_token=${encodeURIComponent(latestConn.accessToken)}`,
+        `${graphBase}/${igMediaId}?fields=permalink&access_token=${encodeURIComponent(latestConn.accessToken)}`,
         { cache: 'no-store' }
       );
       const permData = await permRes.json().catch(() => ({}));
@@ -926,8 +1128,10 @@ export async function publishNextPendingNewsToInstagram(): Promise<PublishResult
 // ========================================================
 
 export function getInstagramOAuthConfig(origin?: string) {
-  const appId = (process.env.INSTAGRAM_APP_ID || '').trim();
-  const appSecret = (process.env.INSTAGRAM_APP_SECRET || '').trim();
+  const appId = (process.env.INSTAGRAM_APP_ID || process.env.META_APP_ID || '').trim();
+  const appSecret = (process.env.INSTAGRAM_APP_SECRET || process.env.META_APP_SECRET || '').trim();
+  const configId = (process.env.INSTAGRAM_CONFIG_ID || '').trim();
+  const mode: 'unified' | 'instagram' = configId ? 'unified' : 'instagram';
   const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || origin || 'https://onmasportal.com.ar').replace(
     /\/+$/,
     ''
@@ -939,8 +1143,10 @@ export function getInstagramOAuthConfig(origin?: string) {
 
   return {
     configured: Boolean(appId && appSecret),
+    mode,
     appId,
     appSecret,
+    configId,
     baseUrl,
     redirectUri,
     signingSecret,
@@ -1019,6 +1225,17 @@ export function buildInstagramAuthorizeUrl(state: string, origin?: string): stri
     throw new Error('Faltan INSTAGRAM_APP_ID y/o INSTAGRAM_APP_SECRET.');
   }
 
+  if (oauth.mode === 'unified') {
+    const url = new URL(FB_OAUTH_DIALOG_URL);
+    url.searchParams.set('client_id', oauth.appId);
+    url.searchParams.set('redirect_uri', oauth.redirectUri);
+    url.searchParams.set('config_id', oauth.configId);
+    url.searchParams.set('response_type', 'code');
+    url.searchParams.set('override_default_response_type', 'true');
+    url.searchParams.set('state', state);
+    return url.toString();
+  }
+
   const url = new URL(IG_AUTHORIZE_URL);
   url.searchParams.set('enable_fb_login', '0');
   url.searchParams.set('force_authentication', '1');
@@ -1053,7 +1270,42 @@ export async function completeInstagramOAuthCallback(
   }
 
   try {
-    // Step A: Exchange authorization code for short-lived token (1h)
+    if (oauth.mode === 'unified') {
+      // Unified Login: exchange code via graph.facebook.com for System User Access Token (SUAT)
+      const tokenUrl = new URL(`${FB_GRAPH_BASE}/oauth/access_token`);
+      tokenUrl.searchParams.set('client_id', oauth.appId);
+      tokenUrl.searchParams.set('client_secret', oauth.appSecret);
+      tokenUrl.searchParams.set('redirect_uri', oauth.redirectUri);
+      tokenUrl.searchParams.set('code', code);
+
+      const res = await fetch(tokenUrl.toString(), { cache: 'no-store' });
+      const json = await res.json().catch(() => ({}));
+      const suat: string | undefined = json?.access_token;
+
+      if (!res.ok || !suat) {
+        const errDetail = json?.error?.message || `HTTP ${res.status}`;
+        return {
+          success: false,
+          message: `Meta rechazó el intercambio de código (${errDetail}). Verificá que la URL de redireccionamiento en Meta sea exactamente ${oauth.redirectUri}.`,
+        };
+      }
+
+      const saved = await saveInstagramConnection({
+        accessToken: suat,
+        autoPublishEnabled: true,
+        dailyLimit: 10,
+        expiresInSec: null,
+      });
+
+      return {
+        success: saved.success,
+        message: saved.message,
+        username: saved.username,
+        igUserId: saved.igUserId,
+      };
+    }
+
+    // Legacy standalone Instagram Login flow
     const tokenParams = new URLSearchParams({
       client_id: oauth.appId,
       client_secret: oauth.appSecret,

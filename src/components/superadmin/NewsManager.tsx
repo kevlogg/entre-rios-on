@@ -698,16 +698,23 @@ export function NewsManager({ events: initialEvents }: NewsManagerProps) {
                 <span className="bg-white border border-slate-200 px-2.5 py-1 rounded-lg font-bold text-slate-700">
                   Hoy: {igStatus.publishedToday}/{igStatus.dailyLimit} publicadas
                 </span>
-                {igStatus.daysUntilExpiry !== null && igStatus.daysUntilExpiry !== undefined && (
-                  <span
-                    className={`px-2.5 py-1 rounded-lg font-bold border ${
-                      igStatus.daysUntilExpiry <= 15
-                        ? 'bg-amber-50 border-amber-200 text-amber-800'
-                        : 'bg-white border-slate-200 text-slate-700'
-                    }`}
-                  >
-                    Token vence en {igStatus.daysUntilExpiry} días
+                {igStatus.isPermanentToken ? (
+                  <span className="px-2.5 py-1 rounded-lg font-bold border bg-emerald-50 border-emerald-200 text-emerald-800">
+                    Token permanente (no vence)
                   </span>
+                ) : (
+                  igStatus.daysUntilExpiry !== null &&
+                  igStatus.daysUntilExpiry !== undefined && (
+                    <span
+                      className={`px-2.5 py-1 rounded-lg font-bold border ${
+                        igStatus.daysUntilExpiry <= 15
+                          ? 'bg-amber-50 border-amber-200 text-amber-800'
+                          : 'bg-white border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      Token vence en {igStatus.daysUntilExpiry} días
+                    </span>
+                  )
                 )}
                 {igStatus.accountType && (
                   <span className="bg-white border border-slate-200 px-2.5 py-1 rounded-lg font-bold text-slate-500 uppercase text-[10px]">
@@ -749,16 +756,18 @@ export function NewsManager({ events: initialEvents }: NewsManagerProps) {
                       <span>{igStatus.autoPublishEnabled ? 'Goteo Activo' : 'Goteo Pausado'}</span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={handleRefreshIgToken}
-                      disabled={igBusy}
-                      className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 cursor-pointer"
-                      title="Renovar token por 60 días más (requiere mínimo 24 hs desde la última emisión)"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Renovar Token</span>
-                    </button>
+                    {!igStatus.isPermanentToken && (
+                      <button
+                        type="button"
+                        onClick={handleRefreshIgToken}
+                        disabled={igBusy}
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 cursor-pointer"
+                        title="Renovar token por 60 días más (requiere mínimo 24 hs desde la última emisión)"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Renovar Token</span>
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -800,8 +809,9 @@ export function NewsManager({ events: initialEvents }: NewsManagerProps) {
 
                 {igStatus && !igStatus.oauthConfigured && (
                   <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 font-semibold">
-                    Para habilitar el link 1-clic, agregá <code className="font-mono">INSTAGRAM_APP_ID</code> y{' '}
-                    <code className="font-mono">INSTAGRAM_APP_SECRET</code> en Vercel, y cargá en Meta Developers la URL de callback:{' '}
+                    Para habilitar el link 1-clic, agregá <code className="font-mono">INSTAGRAM_APP_ID</code>,{' '}
+                    <code className="font-mono">INSTAGRAM_APP_SECRET</code> e{' '}
+                    <code className="font-mono">INSTAGRAM_CONFIG_ID</code> en Vercel, y cargá en Meta Developers la URL de callback:{' '}
                     <code className="font-mono break-all">{igStatus.callbackUrl}</code>
                   </p>
                 )}
