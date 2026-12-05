@@ -1,0 +1,33 @@
+name: Deploy to Firebase App Hosting
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-firebase-apphosting
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          project_id: onmas-portal-prod
+          workload_identity_provider: projects/1097189366712/locations/global/workloadIdentityPools/github-actions/providers/github
+          service_account: github-actions-deploy@onmas-portal-prod.iam.gserviceaccount.com
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Deploy to Firebase App Hosting
+        run: npx firebase-tools@latest deploy --only apphosting --project onmas-portal-prod --non-interactive
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
