@@ -1,0 +1,74 @@
+runConfig:
+  cpu: 1
+  memoryMiB: 1024
+  minInstances: 0
+  maxInstances: 10
+  concurrency: 80
+
+env:
+  - variable: NEXT_PUBLIC_SUPABASE_URL
+    value: "https://oetagnusdhbqrznugwuo.supabase.co"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_SUPABASE_ANON_KEY
+    value: "sb_publishable_5M-Ivho089HyL1LF-5V3oA_hpv6d54V"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_SITE_URL
+    value: "https://onmasportal.com.ar"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_COMMUNITY_URL
+    value: "https://onmasportal.com.ar"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_COMMERCIAL_URL
+    value: "https://onmas-comercial.vercel.app"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: SUPABASE_SERVICE_ROLE_KEY
+    secret: SUPABASE_SERVICE_ROLE_KEY
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: MP_MARKETPLACE_CLIENT_ID
+    secret: MP_MARKETPLACE_CLIENT_ID
+    availability:
+      - RUNTIME
+  - variable: MP_MARKETPLACE_CLIENT_SECRET
+    secret: MP_MARKETPLACE_CLIENT_SECRET
+    availability:
+      - RUNTIME
+  - variable: MP_MARKETPLACE_ACCESS_TOKEN
+    secret: MP_MARKETPLACE_ACCESS_TOKEN
+    availability:
+      - RUNTIME
+  - variable: GEMINI_API_KEY
+    secret: GEMINI_API_KEY
+    availability:
+      - RUNTIME
+  - variable: INSTAGRAM_APP_ID
+    secret: INSTAGRAM_APP_ID
+    availability:
+      - RUNTIME
+  - variable: INSTAGRAM_CONFIG_ID
+    secret: INSTAGRAM_CONFIG_ID
+    availability:
+      - RUNTIME
+  - variable: CRON_SECRET
+    secret: CRON_SECRET
+    availability:
+      - RUNTIME
+  - variable: INSTAGRAM_APP_SECRET
+    secret: INSTAGRAM_APP_SECRET
+    availability:
+      - RUNTIME
+  - variable: INSTAGRAM_REDIRECT_URI
+    secret: INSTAGRAM_REDIRECT_URI
+    availability:
+      - RUNTIME

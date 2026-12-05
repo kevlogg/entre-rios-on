@@ -1,0 +1,35 @@
+name: ON MAS Sync Regional News
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 11:00 UTC (08:00 ART), replacing Vercel cron
+    - cron: '0 11 * * *'
+
+jobs:
+  sync-news:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger ON MAS Sync Regional News endpoint
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          BASE_URL="${SITE_URL:-https://onmasportal.com.ar}"
+          BASE_URL="${BASE_URL%/}"
+          ENDPOINT="${BASE_URL}/api/cron/sync-news"
+
+          AUTH_ARGS=()
+          if [ -n "${CRON_SECRET:-}" ]; then
+            AUTH_ARGS=(-H "Authorization: Bearer ${CRON_SECRET}")
+          fi
+
+          HTTP_CODE=$(curl -sS -o response.json -w "%{http_code}" "${AUTH_ARGS[@]}" -X POST "${ENDPOINT}")
+          echo "HTTP Status: ${HTTP_CODE}"
+          cat response.json
+          echo ""
+          if [ "${HTTP_CODE}" -ge 400 ]; then
+            exit 1
+          fi

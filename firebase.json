@@ -1,0 +1,21 @@
+{
+  "apphosting": {
+    "backendId": "onmas-portal",
+    "rootDir": "/",
+    "ignore": [
+      "node_modules",
+      ".git",
+      ".next",
+      ".vercel",
+      ".env*",
+      "firebase-debug.log",
+      "firebase-debug.*.log",
+      "*.tsbuildinfo",
+      "scripts",
+      "scratch",
+      "*.png",
+      "scratch_debug_supabase.js",
+      "download_images.js"
+    ]
+  }
+}
