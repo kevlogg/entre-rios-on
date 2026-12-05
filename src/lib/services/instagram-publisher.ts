@@ -10,7 +10,7 @@ const IG_AUTHORIZE_URL = 'https://www.instagram.com/oauth/authorize';
 const IG_TOKEN_URL = 'https://api.instagram.com/oauth/access_token';
 const IG_EXCHANGE_URL = 'https://graph.instagram.com/access_token';
 const FB_GRAPH_BASE = 'https://graph.facebook.com/v22.0';
-const FB_OAUTH_DIALOG_URL = 'https://www.facebook.com/v22.0/dialog/oauth';
+const FB_OAUTH_DIALOG_URL = 'https://www.facebook.com/dialog/oauth';
 
 function getGraphBaseForToken(accessToken: string): string {
   return accessToken.trim().startsWith('IG') ? IG_GRAPH_BASE : FB_GRAPH_BASE;
@@ -1132,12 +1132,15 @@ export function getInstagramOAuthConfig(origin?: string) {
   const appSecret = (process.env.INSTAGRAM_APP_SECRET || process.env.META_APP_SECRET || '').trim();
   const configId = (process.env.INSTAGRAM_CONFIG_ID || '').trim();
   const mode: 'unified' | 'instagram' = configId ? 'unified' : 'instagram';
-  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || origin || 'https://onmasportal.com.ar').replace(
+
+  const isLocal = Boolean(origin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin));
+  const envSiteUrl = (process.env.NEXT_PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
+  const baseUrl = (isLocal && origin ? origin : envSiteUrl || 'https://onmasportal.com.ar').replace(
     /\/+$/,
     ''
   );
   const redirectUri =
-    (process.env.INSTAGRAM_REDIRECT_URI || '').trim() ||
+    (!isLocal && (process.env.INSTAGRAM_REDIRECT_URI || '').trim()) ||
     `${baseUrl}/api/superadmin/instagram/callback`;
   const signingSecret = appSecret || (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 
@@ -1228,11 +1231,12 @@ export function buildInstagramAuthorizeUrl(state: string, origin?: string): stri
   if (oauth.mode === 'unified') {
     const url = new URL(FB_OAUTH_DIALOG_URL);
     url.searchParams.set('client_id', oauth.appId);
-    url.searchParams.set('redirect_uri', oauth.redirectUri);
     url.searchParams.set('config_id', oauth.configId);
-    url.searchParams.set('response_type', 'code');
     url.searchParams.set('override_default_response_type', 'true');
+    url.searchParams.set('redirect_uri', oauth.redirectUri);
+    url.searchParams.set('response_type', 'code');
     url.searchParams.set('state', state);
+    url.searchParams.set('prompt', 'login');
     return url.toString();
   }
 
