@@ -1,0 +1,57 @@
+name: ON MAS Instagram Auto-Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Acción a ejecutar
+        required: false
+        default: publish
+        type: choice
+        options:
+          - publish
+          - refresh-token
+  schedule:
+    # 10 disparos diarios escalonados (UTC; Argentina es UTC-3 -> 08:30 a 21:00 ART)
+    - cron: '30 11 * * *' # 08:30 ART
+    - cron: '45 12 * * *' # 09:45 ART
+    - cron: '0 14 * * *'  # 11:00 ART
+    - cron: '15 15 * * *' # 12:15 ART
+    - cron: '30 16 * * *' # 13:30 ART
+    - cron: '0 18 * * *'  # 15:00 ART
+    - cron: '30 19 * * *' # 16:30 ART
+    - cron: '0 21 * * *'  # 18:00 ART
+    - cron: '30 22 * * *' # 19:30 ART
+    - cron: '0 0 * * *'   # 21:00 ART
+
+jobs:
+  publish-instagram:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger ON MAS Instagram Auto-Publish endpoint
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          ACTION_INPUT: ${{ github.event.inputs.action }}
+        run: |
+          set -euo pipefail
+          BASE_URL="${SITE_URL:-https://onmasportal.com.ar}"
+          BASE_URL="${BASE_URL%/}"
+          ENDPOINT="${BASE_URL}/api/cron/publish-instagram"
+          if [ "${ACTION_INPUT:-publish}" = "refresh-token" ]; then
+            ENDPOINT="${ENDPOINT}?action=refresh-token"
+          fi
+
+          AUTH_ARGS=()
+          if [ -n "${CRON_SECRET:-}" ]; then
+            AUTH_ARGS=(-H "Authorization: Bearer ${CRON_SECRET}")
+          fi
+
+          HTTP_CODE=$(curl -sS -o response.json -w "%{http_code}" "${AUTH_ARGS[@]}" -X POST "${ENDPOINT}")
+          echo "HTTP Status: ${HTTP_CODE}"
+          cat response.json
+          echo ""
+          if [ "${HTTP_CODE}" -ge 400 ]; then
+            exit 1
+          fi

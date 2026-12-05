@@ -18,8 +18,35 @@ import {
   Clock,
   ShieldCheck,
   Pencil,
-  RefreshCw
+  RefreshCw,
+  Eye,
+  Send,
+  AlertTriangle,
+  ExternalLink,
+  Power,
+  KeyRound,
+  Link2,
+  Copy
 } from 'lucide-react';
+
+function InstagramIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+      <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+    </svg>
+  );
+}
 import {
   createCommunityArticleAction,
   updateCommunityArticleAction,
@@ -27,8 +54,17 @@ import {
   approveCommunityArticleAction,
   rejectCommunityArticleAction,
   deleteCommunityArticleAction,
-  triggerSyncRegionalNewsAction
+  triggerSyncRegionalNewsAction,
+  getInstagramConnectionStatusAction,
+  connectInstagramAction,
+  toggleInstagramAutoPublishAction,
+  disconnectInstagramAction,
+  refreshInstagramTokenAction,
+  publishArticleToInstagramAction,
+  publishNextInstagramNewsAction,
+  generateInstagramInviteLinkAction
 } from '@/server/actions/superadmin';
+import type { InstagramConnectionStatus } from '@/lib/services/instagram-publisher';
 import { uploadImageToSupabase } from '@/lib/supabase/storage';
 import { getUpcomingEvents } from '@/lib/dal/portal';
 
@@ -96,6 +132,194 @@ export function NewsManager({ events: initialEvents }: NewsManagerProps) {
   }, []);
 
   const [isSyncing, setIsSyncing] = useState(false);
+
+  // Instagram Auto-Publishing State
+  const [igStatus, setIgStatus] = useState<InstagramConnectionStatus | null>(null);
+  const [igTokenInput, setIgTokenInput] = useState('');
+  const [igDailyLimit, setIgDailyLimit] = useState(10);
+  const [igBusy, setIgBusy] = useState(false);
+  const [igInviteUrl, setIgInviteUrl] = useState<string | null>(null);
+  const [igPublishingId, setIgPublishingId] = useState<string | null>(null);
+  const [previewCardArticle, setPreviewCardArticle] = useState<CommunityEvent | null>(null);
+
+  const handleGenerateIgInviteLink = async () => {
+    if (igBusy) return;
+    setIgBusy(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
+      const res = await generateInstagramInviteLinkAction(origin);
+      if (res.success && res.inviteUrl) {
+        setIgInviteUrl(res.inviteUrl);
+        if (typeof navigator !== 'undefined' && navigator.clipboard) {
+          await navigator.clipboard.writeText(res.inviteUrl).catch(() => {});
+        }
+        setSuccessMsg('¡Link copiado! Mandalo por WhatsApp al dueño del Instagram (válido por 7 días).');
+      } else {
+        setErrorMsg(res.message);
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Error generando link de invitación');
+    } finally {
+      setIgBusy(false);
+    }
+  };
+
+  const loadInstagramStatus = async () => {
+    try {
+      const res = await getInstagramConnectionStatusAction();
+      if (res.success && res.data) {
+        setIgStatus(res.data);
+        setIgDailyLimit(res.data.dailyLimit || 10);
+      }
+    } catch (err) {
+      console.warn('Error cargando estado de Instagram:', err);
+    }
+  };
+
+  useEffect(() => {
+    loadInstagramStatus();
+  }, []);
+
+  const handleConnectInstagram = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!igTokenInput.trim() || igBusy) return;
+    setIgBusy(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const res = await connectInstagramAction(igTokenInput.trim(), igDailyLimit);
+      if (res.success) {
+        setIgTokenInput('');
+        setSuccessMsg(res.message);
+        await loadInstagramStatus();
+      } else {
+        setErrorMsg(res.message);
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Error conectando Instagram');
+    } finally {
+      setIgBusy(false);
+    }
+  };
+
+  const handleToggleIgAutoPublish = async () => {
+    if (!igStatus || igBusy) return;
+    setIgBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await toggleInstagramAutoPublishAction(!igStatus.autoPublishEnabled, igDailyLimit);
+      if (res.success) {
+        setSuccessMsg(res.message);
+        await loadInstagramStatus();
+      } else {
+        setErrorMsg(res.message);
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Error actualizando configuración de IG');
+    } finally {
+      setIgBusy(false);
+    }
+  };
+
+  const handleUpdateIgLimit = async (newLimit: number) => {
+    setIgDailyLimit(newLimit);
+    if (!igStatus?.connected || igStatus.source !== 'db') return;
+    try {
+      const res = await toggleInstagramAutoPublishAction(igStatus.autoPublishEnabled, newLimit);
+      if (res.success && res.status) setIgStatus(res.status);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleRefreshIgToken = async () => {
+    if (igBusy) return;
+    setIgBusy(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const res = await refreshInstagramTokenAction();
+      if (res.success) {
+        setSuccessMsg(res.message);
+        await loadInstagramStatus();
+      } else {
+        setErrorMsg(res.message);
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Error renovando token de Instagram');
+    } finally {
+      setIgBusy(false);
+    }
+  };
+
+  const handleDisconnectInstagram = async () => {
+    if (igBusy || !confirm('¿Desconectar la cuenta de Instagram de ON MÁS?')) return;
+    setIgBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await disconnectInstagramAction();
+      if (res.success) {
+        setSuccessMsg(res.message);
+        await loadInstagramStatus();
+      } else {
+        setErrorMsg(res.message);
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Error desconectando Instagram');
+    } finally {
+      setIgBusy(false);
+    }
+  };
+
+  const handlePublishArticleToIg = async (evt: CommunityEvent) => {
+    if (igPublishingId) return;
+    const isAlreadyPublished = evt.igStatus === 'PUBLISHED';
+    if (
+      isAlreadyPublished &&
+      !confirm('Esta noticia ya fue publicada en Instagram. ¿Querés volver a publicarla?')
+    ) {
+      return;
+    }
+    setIgPublishingId(evt.id);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const res = await publishArticleToInstagramAction(evt.id, isAlreadyPublished);
+      if (res.success) {
+        setSuccessMsg(res.message);
+        await Promise.all([loadAllEvents(), loadInstagramStatus()]);
+      } else {
+        setErrorMsg(res.message);
+        await loadAllEvents();
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Error publicando noticia en Instagram');
+    } finally {
+      setIgPublishingId(null);
+    }
+  };
+
+  const handlePublishNextIg = async () => {
+    if (igBusy) return;
+    setIgBusy(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const res = await publishNextInstagramNewsAction();
+      if (res.success) {
+        setSuccessMsg(res.message);
+        await Promise.all([loadAllEvents(), loadInstagramStatus()]);
+      } else {
+        setErrorMsg(res.message);
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Error ejecutando goteo en Instagram');
+    } finally {
+      setIgBusy(false);
+    }
+  };
 
   const handleSyncRegionalNews = async () => {
     if (isSyncing) return;
@@ -410,6 +634,231 @@ export function NewsManager({ events: initialEvents }: NewsManagerProps) {
           </div>
         )}
 
+        {/* PANEL PUBLICACIÓN AUTOMÁTICA EN INSTAGRAM (INSTAGRAM LOGIN API) */}
+        <div className="rounded-2xl border border-fuchsia-200/80 bg-gradient-to-br from-fuchsia-50/70 via-white to-cyan-50/60 p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 via-pink-600 to-purple-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                <InstagramIcon className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h4 className="text-sm font-black text-slate-900">
+                    Publicación Automática en Instagram (Goteo Diario)
+                  </h4>
+                  {igStatus?.connected ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                      Conectado{igStatus.igUsername ? ` • @${igStatus.igUsername}` : ''}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-200 text-slate-700">
+                      Sin conectar
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Genera placas editoriales 1080×1350 (4:5) con la marca ON MÁS y publica automáticamente 1 noticia por tanda durante el día usando Instagram Login (sin Página de Facebook).
+                </p>
+              </div>
+            </div>
+
+            {igStatus?.connected && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handlePublishNextIg}
+                  disabled={igBusy || !igStatus.migrationReady}
+                  className="px-3.5 py-2 rounded-xl text-xs font-extrabold text-white bg-gradient-to-r from-pink-600 to-purple-600 hover:opacity-95 shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  title="Publica ahora la próxima noticia pendiente del mix diario"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{igBusy ? 'Procesando...' : 'Publicar siguiente ahora'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {igStatus && !igStatus.migrationReady && (
+            <div className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-900 font-semibold">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                Falta aplicar la migración SQL{' '}
+                <code className="bg-amber-100 px-1.5 py-0.5 rounded font-mono text-[11px]">
+                  supabase/migrations/20261204_instagram_autopublish.sql
+                </code>{' '}
+                en el SQL Editor de Supabase para guardar la conexión y evitar publicaciones duplicadas.
+              </span>
+            </div>
+          )}
+
+          {igStatus?.connected ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/70 text-xs">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="bg-white border border-slate-200 px-2.5 py-1 rounded-lg font-bold text-slate-700">
+                  Hoy: {igStatus.publishedToday}/{igStatus.dailyLimit} publicadas
+                </span>
+                {igStatus.daysUntilExpiry !== null && igStatus.daysUntilExpiry !== undefined && (
+                  <span
+                    className={`px-2.5 py-1 rounded-lg font-bold border ${
+                      igStatus.daysUntilExpiry <= 15
+                        ? 'bg-amber-50 border-amber-200 text-amber-800'
+                        : 'bg-white border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    Token vence en {igStatus.daysUntilExpiry} días
+                  </span>
+                )}
+                {igStatus.accountType && (
+                  <span className="bg-white border border-slate-200 px-2.5 py-1 rounded-lg font-bold text-slate-500 uppercase text-[10px]">
+                    {igStatus.accountType}
+                  </span>
+                )}
+                {igStatus.source === 'db' && (
+                  <label className="flex items-center gap-1.5 bg-white border border-slate-200 px-2.5 py-1 rounded-lg font-bold text-slate-700">
+                    <span>Tope/día:</span>
+                    <select
+                      value={igDailyLimit}
+                      onChange={(e) => handleUpdateIgLimit(Number(e.target.value))}
+                      className="bg-transparent font-black text-[#0047BA] focus:outline-none cursor-pointer"
+                    >
+                      {[3, 5, 7, 10, 12, 15].map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {igStatus.source === 'db' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleToggleIgAutoPublish}
+                      disabled={igBusy}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer transition-colors ${
+                        igStatus.autoPublishEnabled
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                          : 'bg-slate-100 border-slate-300 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      <Power className="w-3.5 h-3.5" />
+                      <span>{igStatus.autoPublishEnabled ? 'Goteo Activo' : 'Goteo Pausado'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleRefreshIgToken}
+                      disabled={igBusy}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 cursor-pointer"
+                      title="Renovar token por 60 días más (requiere mínimo 24 hs desde la última emisión)"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Renovar Token</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleDisconnectInstagram}
+                      disabled={igBusy}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 cursor-pointer"
+                    >
+                      Desconectar
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3 pt-1">
+              {/* Opción 2: Link 1-clic para enviar por WhatsApp al dueño del IG */}
+              <div className="rounded-xl bg-white/90 border border-fuchsia-200 p-3.5 space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div>
+                    <p className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                      <Link2 className="w-3.5 h-3.5 text-pink-600" />
+                      <span>Link de conexión en 1 clic (para enviar por WhatsApp)</span>
+                    </p>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      El dueño del Instagram solo abre este link y toca &quot;Permitir&quot; — sin pasarte contraseña ni tokens.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleGenerateIgInviteLink}
+                    disabled={igBusy || !igStatus?.oauthConfigured || !igStatus?.migrationReady}
+                    className="px-3.5 py-2 rounded-xl text-xs font-extrabold text-white bg-gradient-to-r from-pink-600 to-purple-600 hover:opacity-95 shadow-xs disabled:opacity-45 cursor-pointer shrink-0 flex items-center gap-1.5"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>{igBusy ? 'Generando...' : 'Generar y copiar link'}</span>
+                  </button>
+                </div>
+
+                {igStatus && !igStatus.oauthConfigured && (
+                  <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 font-semibold">
+                    Para habilitar el link 1-clic, agregá <code className="font-mono">INSTAGRAM_APP_ID</code> y{' '}
+                    <code className="font-mono">INSTAGRAM_APP_SECRET</code> en Vercel, y cargá en Meta Developers la URL de callback:{' '}
+                    <code className="font-mono break-all">{igStatus.callbackUrl}</code>
+                  </p>
+                )}
+
+                {igInviteUrl && (
+                  <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg p-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={igInviteUrl}
+                      onFocus={(e) => e.currentTarget.select()}
+                      className="flex-1 bg-transparent text-[11px] font-mono text-slate-700 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(igInviteUrl).catch(() => {});
+                        setSuccessMsg('¡Link copiado al portapapeles!');
+                      }}
+                      className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <Copy className="w-3 h-3" />
+                      <span>Copiar</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Fallback manual si ya se cuenta con un token */}
+              <details className="text-xs">
+                <summary className="cursor-pointer font-bold text-slate-600 hover:text-slate-900 select-none">
+                  ¿Ya tenés un token manual? Pegalo acá
+                </summary>
+                <form onSubmit={handleConnectInstagram} className="flex flex-col sm:flex-row gap-2.5 pt-2">
+                  <div className="relative flex-1">
+                    <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="password"
+                      value={igTokenInput}
+                      onChange={(e) => setIgTokenInput(e.target.value)}
+                      placeholder="Pegá tu Token de Instagram Login (Meta Developers → API setup with Instagram login)"
+                      className="w-full bg-white border border-slate-300 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-800 font-medium focus:outline-none focus:border-[#00ADB5]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={igBusy || !igTokenInput.trim() || !igStatus?.migrationReady}
+                    className="px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-slate-800 hover:bg-slate-900 shadow-xs disabled:opacity-50 cursor-pointer shrink-0"
+                  >
+                    {igBusy ? 'Verificando...' : 'Conectar y Verificar'}
+                  </button>
+                </form>
+              </details>
+            </div>
+          )}
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {events.map((evt) => (
             <div key={evt.id} className="bg-slate-50 rounded-2xl p-5 border border-slate-200 flex flex-col justify-between space-y-4">
@@ -423,19 +872,79 @@ export function NewsManager({ events: initialEvents }: NewsManagerProps) {
                     <MapPin className="w-3 h-3 text-[#00ADB5]" />
                     {evt.cityName}
                   </span>
+                  {evt.igStatus === 'PUBLISHED' && (
+                    <span className="absolute bottom-2 left-2 bg-emerald-600/95 text-white text-[10px] font-black px-2 py-0.5 rounded-md flex items-center gap-1 shadow-xs">
+                      <InstagramIcon className="w-3 h-3" />
+                      Publicado en IG
+                    </span>
+                  )}
+                  {evt.igStatus === 'FAILED' && (
+                    <span
+                      title={evt.igError || 'Error al publicar en Instagram'}
+                      className="absolute bottom-2 left-2 bg-rose-600/95 text-white text-[10px] font-black px-2 py-0.5 rounded-md flex items-center gap-1 shadow-xs"
+                    >
+                      <AlertTriangle className="w-3 h-3" />
+                      Error IG
+                    </span>
+                  )}
                 </div>
 
                 <h4 className="font-extrabold text-slate-900 text-base leading-snug">{evt.title}</h4>
                 <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">{evt.excerpt}</p>
               </div>
 
-              <div className="pt-3 border-t border-slate-200/80 flex items-center justify-between">
+              <div className="pt-3 border-t border-slate-200/80 flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 text-xs">
                   <User className="w-3.5 h-3.5 text-slate-400" />
                   <span className="font-bold text-slate-700">{evt.author?.name || 'Redacción ON MÁS'}</span>
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewCardArticle(evt)}
+                    className="px-2 py-1.5 text-slate-700 hover:bg-slate-200/70 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-bold"
+                    title="Ver vista previa de la placa 1080×1350 para Instagram"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Placa IG</span>
+                  </button>
+
+                  {evt.igPermalink && (
+                    <a
+                      href={evt.igPermalink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-1.5 text-pink-600 hover:bg-pink-50 rounded-lg transition-colors"
+                      title="Ver publicación en Instagram"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                    </a>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => handlePublishArticleToIg(evt)}
+                    disabled={!!igPublishingId || !igStatus?.connected}
+                    className="px-2.5 py-1.5 text-pink-700 hover:bg-pink-50 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-extrabold disabled:opacity-40"
+                    title={
+                      !igStatus?.connected
+                        ? 'Conectá Instagram arriba para poder publicar'
+                        : evt.igStatus === 'PUBLISHED'
+                          ? 'Volver a publicar en Instagram'
+                          : 'Publicar ahora en Instagram'
+                    }
+                  >
+                    <InstagramIcon className={`w-3.5 h-3.5 ${igPublishingId === evt.id ? 'animate-spin' : ''}`} />
+                    <span>
+                      {igPublishingId === evt.id
+                        ? 'Subiendo...'
+                        : evt.igStatus === 'PUBLISHED'
+                          ? 'Republicar'
+                          : 'Publicar IG'}
+                    </span>
+                  </button>
+
                   <button
                     onClick={() => handleOpenEditModal(evt)}
                     className="px-2.5 py-1.5 text-[#0047BA] hover:bg-cyan-50 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-extrabold"
@@ -634,6 +1143,61 @@ export function NewsManager({ events: initialEvents }: NewsManagerProps) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Vista Previa Placa Instagram 1080x1350 */}
+      {previewCardArticle && (
+        <div className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-5 space-y-4 shadow-2xl animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                <InstagramIcon className="w-4 h-4 text-pink-600" />
+                <span>Vista Previa Placa IG (1080×1350)</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPreviewCardArticle(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="w-full aspect-[4/5] rounded-2xl overflow-hidden bg-slate-900 border border-slate-200">
+              <img
+                src={`/api/instagram/card/${previewCardArticle.id}`}
+                alt={previewCardArticle.title}
+                className="w-full h-full object-contain"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <a
+                href={`/api/instagram/card/${previewCardArticle.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 flex items-center gap-1.5"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Abrir JPG</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const target = previewCardArticle;
+                  setPreviewCardArticle(null);
+                  handlePublishArticleToIg(target);
+                }}
+                disabled={!igStatus?.connected || !!igPublishingId}
+                className="px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-gradient-to-r from-pink-600 to-purple-600 hover:opacity-95 disabled:opacity-40 cursor-pointer flex items-center gap-1.5"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Publicar en Instagram</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

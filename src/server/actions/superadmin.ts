@@ -885,6 +885,12 @@ export async function getAllCommunityArticlesAction(statusFilter?: string): Prom
         name: e.author_name || 'Redacción ON MÁS',
         avatarUrl: e.author_avatar_url || '/images/avatar-author.jpg',
       },
+      igStatus: e.ig_status ?? null,
+      igMediaId: e.ig_media_id ?? null,
+      igPermalink: e.ig_permalink ?? null,
+      igCardUrl: e.ig_card_url ?? null,
+      igPublishedAt: e.ig_published_at ?? null,
+      igError: e.ig_error ?? null,
     }));
 
     return { success: true, data: mapped };
@@ -2150,6 +2156,136 @@ export async function triggerSyncRegionalNewsAction(): Promise<{
     return {
       success: false,
       message: `Error al sincronizar noticias: ${err?.message || 'Error desconocido'}`,
+    };
+  }
+}
+
+// ========================================================
+// INSTAGRAM AUTO-PUBLISHING (INSTAGRAM LOGIN API)
+// ========================================================
+
+export async function getInstagramConnectionStatusAction() {
+  try {
+    const { getInstagramConnectionStatus } = await import('@/lib/services/instagram-publisher');
+    const status = await getInstagramConnectionStatus();
+    return { success: true, data: status };
+  } catch (err: any) {
+    return {
+      success: false,
+      data: null,
+      message: err?.message || 'Error consultando estado de Instagram',
+    };
+  }
+}
+
+export async function connectInstagramAction(accessToken: string, dailyLimit = 10) {
+  try {
+    const { saveInstagramConnection } = await import('@/lib/services/instagram-publisher');
+    const res = await saveInstagramConnection({
+      accessToken,
+      autoPublishEnabled: true,
+      dailyLimit,
+    });
+    revalidatePath('/superadmin');
+    return res;
+  } catch (err: any) {
+    return {
+      success: false,
+      message: `Error conectando Instagram: ${err?.message || 'Error desconocido'}`,
+    };
+  }
+}
+
+export async function toggleInstagramAutoPublishAction(enabled: boolean, dailyLimit?: number) {
+  try {
+    const { updateInstagramSettings } = await import('@/lib/services/instagram-publisher');
+    const res = await updateInstagramSettings({
+      autoPublishEnabled: enabled,
+      dailyLimit,
+    });
+    revalidatePath('/superadmin');
+    return res;
+  } catch (err: any) {
+    return {
+      success: false,
+      message: `Error actualizando configuración de Instagram: ${err?.message || 'Error desconocido'}`,
+    };
+  }
+}
+
+export async function disconnectInstagramAction() {
+  try {
+    const { disconnectInstagramConnection } = await import('@/lib/services/instagram-publisher');
+    const res = await disconnectInstagramConnection();
+    revalidatePath('/superadmin');
+    return res;
+  } catch (err: any) {
+    return {
+      success: false,
+      message: `Error desconectando Instagram: ${err?.message || 'Error desconocido'}`,
+    };
+  }
+}
+
+export async function refreshInstagramTokenAction() {
+  try {
+    const { refreshInstagramTokenIfNeeded } = await import('@/lib/services/instagram-publisher');
+    const res = await refreshInstagramTokenIfNeeded(true);
+    revalidatePath('/superadmin');
+    return { success: res.refreshed, message: res.message };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: `Error renovando token de Instagram: ${err?.message || 'Error desconocido'}`,
+    };
+  }
+}
+
+export async function publishArticleToInstagramAction(articleId: string, force = false) {
+  try {
+    const { publishArticleToInstagram } = await import('@/lib/services/instagram-publisher');
+    const res = await publishArticleToInstagram(articleId, { force });
+    revalidatePath('/superadmin');
+    return {
+      success: res.success,
+      message: res.message || res.error || 'Operación finalizada',
+      data: res,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: `Error publicando en Instagram: ${err?.message || 'Error desconocido'}`,
+    };
+  }
+}
+
+export async function publishNextInstagramNewsAction() {
+  try {
+    const { publishNextPendingNewsToInstagram } = await import('@/lib/services/instagram-publisher');
+    const res = await publishNextPendingNewsToInstagram();
+    revalidatePath('/superadmin');
+    return {
+      success: res.success,
+      message: res.message || res.error || 'Operación finalizada',
+      data: res,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: `Error ejecutando publicación automática en Instagram: ${err?.message || 'Error desconocido'}`,
+    };
+  }
+}
+
+export async function generateInstagramInviteLinkAction(origin?: string) {
+  try {
+    const { generateInstagramInviteLink } = await import('@/lib/services/instagram-publisher');
+    return generateInstagramInviteLink(origin);
+  } catch (err: any) {
+    return {
+      success: false,
+      redirectUri: '',
+      message: `Error generando link de invitación: ${err?.message || 'Error desconocido'}`,
     };
   }
 }

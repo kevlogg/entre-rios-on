@@ -125,6 +125,12 @@ export interface CommunityEvent {
     name: string;
     avatarUrl: string;
   };
+  igStatus?: 'PENDING' | 'PUBLISHED' | 'FAILED' | 'SKIPPED' | null;
+  igMediaId?: string | null;
+  igPermalink?: string | null;
+  igCardUrl?: string | null;
+  igPublishedAt?: string | null;
+  igError?: string | null;
 }
 
 export interface BannerSlide {
