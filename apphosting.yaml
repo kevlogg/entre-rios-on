@@ -27,7 +27,7 @@ env:
       - BUILD
       - RUNTIME
   - variable: NEXT_PUBLIC_COMMERCIAL_URL
-    value: "https://onmas-comercial.vercel.app"
+    value: "https://onmas-comercial--onmas-portal-prod.us-central1.hosted.app"
     availability:
       - BUILD
       - RUNTIME
