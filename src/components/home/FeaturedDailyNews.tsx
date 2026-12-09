@@ -7,6 +7,7 @@ import { Newspaper, ArrowRight, Clock, MapPin, TrendingUp, Globe2, Sparkles } fr
 import { CommunityEvent } from '@/types';
 import { MarketWeatherWidget } from '@/components/common/MarketWeatherWidget';
 import { curateDailyNewsMix, isReutersArticle } from '@/lib/utils/news-mix';
+import { getNewsCategoryBadgeClasses } from '@/lib/utils/news-category-styles';
 
 interface FeaturedDailyNewsProps {
   articles: CommunityEvent[];
@@ -120,7 +121,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
               
               {/* Badges superiores */}
               <div className="absolute top-3.5 left-3.5 flex flex-wrap items-center gap-2">
-                <span className="bg-[#0047BA] text-white text-[11px] font-black px-3 py-1 rounded-xl shadow-md uppercase tracking-wider">
+                <span className={`${getNewsCategoryBadgeClasses(mainArticle.category, 'solid')} text-[11px] font-black px-3 py-1 rounded-xl shadow-md uppercase tracking-wider`}>
                   {mainArticle.category}
                 </span>
                 <span className="bg-slate-900/80 backdrop-blur-md text-white text-[11px] font-bold px-2.5 py-1 rounded-xl flex items-center gap-1 border border-white/20">
@@ -207,7 +208,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
                 <div className="space-y-1">
                   {/* Pills */}
                   <div className="flex items-center gap-1.5 text-[10px] font-black uppercase">
-                    <span className="text-[#0047BA] bg-blue-50 px-2 py-0.5 rounded-md truncate max-w-[110px]">
+                    <span className={`${getNewsCategoryBadgeClasses(item.category, 'soft')} px-2 py-0.5 rounded-md truncate max-w-[110px]`}>
                       {item.category}
                     </span>
                     <span className="text-slate-500 font-semibold truncate max-w-[110px] flex items-center gap-1">
@@ -285,7 +286,7 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
                       className="object-cover object-center group-hover:scale-105 transition-transform duration-300"
                     />
                     <div className="absolute top-2 left-2 flex items-center gap-1">
-                      <span className="bg-[#0047BA] text-white text-[9px] font-black px-2 py-0.5 rounded-md uppercase shadow-xs">
+                      <span className={`${getNewsCategoryBadgeClasses(item.category, 'solid')} text-[9px] font-black px-2 py-0.5 rounded-md uppercase shadow-xs`}>
                         {item.category}
                       </span>
                     </div>

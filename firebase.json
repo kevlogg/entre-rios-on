@@ -13,7 +13,13 @@
       "*.tsbuildinfo",
       "scripts",
       "scratch",
-      "*.png",
+      "final_e2e_verification.png",
+      "hero_14_banners_test.png",
+      "hero_autoscroll_test.png",
+      "hero_full_supabase_test.png",
+      "hero_fullpage.png",
+      "hero_santa_fe.png",
+      "superadmin_screenshot.png",
       "scratch_debug_supabase.js",
       "download_images.js"
     ]

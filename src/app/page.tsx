@@ -20,6 +20,7 @@ import { ClientHeader } from '@/components/layout/ClientHeader';
 import { ClientFooter } from '@/components/layout/ClientFooter';
 import { FeaturedDailyNews } from '@/components/home/FeaturedDailyNews';
 import { curateDailyNewsMix } from '@/lib/utils/news-mix';
+import { getNewsCategoryBadgeClasses } from '@/lib/utils/news-category-styles';
 import { 
   getUpcomingEvents, 
   getTourismServices, 
@@ -188,7 +189,7 @@ export default async function CommunityHomePage() {
                       className="object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                     <div className="absolute top-3 left-3 flex items-center gap-2">
-                      <span className="bg-[#0047BA] text-white text-[11px] font-black px-2.5 py-1 rounded-full shadow-md">
+                      <span className={`${getNewsCategoryBadgeClasses(evt.category, 'solid')} text-[11px] font-black px-2.5 py-1 rounded-full shadow-md`}>
                         {evt.category}
                       </span>
                     </div>

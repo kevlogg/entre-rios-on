@@ -26,6 +26,7 @@ import { createCommunityArticleAction } from '@/server/actions/superadmin';
 import { createClient } from '@/lib/supabase/client';
 import { uploadImageToSupabase } from '@/lib/supabase/storage';
 import { CommunityEvent } from '@/types';
+import { getNewsCategoryBadgeClasses } from '@/lib/utils/news-category-styles';
 
 const CITY_OPTIONS = [
   { id: 'parana', name: 'Paraná' },
@@ -351,7 +352,7 @@ export default function NovedadesPage() {
               <div key={evt.id} className="bg-white rounded-3xl overflow-hidden border border-slate-200 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between">
                 <div className="relative h-48 w-full bg-slate-100">
                   <Image src={evt.imageUrl} alt={evt.title} fill className="object-cover" />
-                  <span className="absolute top-3 left-3 bg-[#0047BA] text-white text-[10px] font-bold px-2.5 py-1 rounded-lg uppercase shadow-xs">
+                  <span className={`absolute top-3 left-3 ${getNewsCategoryBadgeClasses(evt.category, 'solid')} text-[10px] font-bold px-2.5 py-1 rounded-lg uppercase shadow-xs`}>
                     {evt.category}
                   </span>
                   <span className="absolute bottom-3 right-3 bg-slate-900/80 backdrop-blur-xs text-white text-xs font-extrabold px-3 py-1 rounded-xl flex items-center gap-1">
@@ -399,7 +400,14 @@ export default function NovedadesPage() {
                   <div className="relative h-40 w-full rounded-2xl overflow-hidden bg-slate-100">
                     <Image src={noticia.imageUrl} alt={noticia.title} fill className="object-cover" />
                   </div>
-                  <span className="text-[10px] font-extrabold text-[#00ADB5] uppercase tracking-wider block">{noticia.category} • {noticia.cityName}</span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className={`${getNewsCategoryBadgeClasses(noticia.category, 'soft')} text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase tracking-wider`}>
+                      {noticia.category}
+                    </span>
+                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                      • {noticia.cityName}
+                    </span>
+                  </div>
                   <h3 className="text-sm font-extrabold text-slate-900 leading-snug">{noticia.title}</h3>
                   <p className="text-xs text-slate-500 leading-relaxed line-clamp-2">{noticia.excerpt}</p>
                 </div>

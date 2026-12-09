@@ -4,9 +4,11 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getEventById } from '@/lib/dal/portal';
-import { Calendar, MapPin, Clock, ArrowLeft, Share2, Newspaper } from 'lucide-react';
+import { Calendar, MapPin, Clock, ArrowLeft, Newspaper } from 'lucide-react';
 import { DynamicLayoutWrapper } from '@/components/layout/DynamicLayoutWrapper';
 import { JsonLd } from '@/components/common/JsonLd';
+import { ShareNovedadButton } from '@/components/novedades/ShareNovedadButton';
+import { getNewsCategoryBadgeClasses } from '@/lib/utils/news-category-styles';
 
 export const revalidate = 21600; // 6 horas de caché ISR
 export const dynamicParams = true;
@@ -83,7 +85,7 @@ export default async function NovedadDetailPage({ params }: PageProps) {
         <article className="bg-white rounded-3xl overflow-hidden border border-slate-200 shadow-md p-6 sm:p-10 space-y-6">
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="bg-[#0047BA] text-white text-xs font-extrabold px-3 py-1 rounded-full uppercase">
+              <span className={`${getNewsCategoryBadgeClasses(article.category, 'solid')} text-xs font-extrabold px-3 py-1 rounded-full uppercase`}>
                 {article.category}
               </span>
               <span className="text-xs font-bold text-slate-500 flex items-center gap-1">
@@ -160,10 +162,7 @@ export default async function NovedadDetailPage({ params }: PageProps) {
               <Newspaper className="w-4 h-4 text-[#00ADB5]" />
               <span>Ver todas las novedades</span>
             </Link>
-            <button className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer">
-              <Share2 className="w-4 h-4" />
-              <span>Compartir Novedad</span>
-            </button>
+            <ShareNovedadButton title={article.title} excerpt={article.excerpt} />
           </div>
         </article>
       </main>
