@@ -688,7 +688,7 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
             </Link>
 
             {/* Selector de Provincia Prominente (Solo en Comercial; en Comunidad se oculta y se muestra Dólar y Clima Santa Fe) */}
-            {effectivePortal !== 'comunidad' ? (
+            {effectivePortal !== 'comunidad' && (
               <div ref={provinceContainerRef} className="relative flex items-center min-w-0">
                 <button
                   type="button"
@@ -801,23 +801,11 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
                   </div>
                 )}
               </div>
-            ) : (
-              /* En Sección Comunidad: No va selector de provincia, mostramos cotización Dólar y Clima Santa Fe */
-              <div className="flex items-center min-w-0">
-                <MarketWeatherWidget variant="compact" />
-              </div>
             )}
           </div>
 
-          {/* Center: Buscador Centrado (en Comunidad se expande hasta el borde derecho) */}
-          <div
-            ref={searchContainerRef}
-            className={
-              effectivePortal === 'comunidad'
-                ? 'hidden lg:block flex-1 relative z-30'
-                : 'hidden lg:block flex-1 max-w-xl mx-auto relative z-30'
-            }
-          >
+          {/* Center: Buscador Centrado */}
+          <div ref={searchContainerRef} className="hidden lg:block flex-1 max-w-xl mx-auto relative z-30">
             <form onSubmit={handleSearchSubmit} className="relative flex items-center h-10 w-full">
               <input
                 type="text"
@@ -930,14 +918,14 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
             )}
           </div>
 
-          {/* Right: Publicá tu negocio, Mi cuenta, Carrito / Mobile toggle */}
-          <div
-            className={
-              effectivePortal === 'comunidad'
-                ? 'flex lg:hidden items-center gap-1 min-[360px]:gap-2 sm:gap-4 shrink-0'
-                : 'flex items-center gap-1 min-[360px]:gap-2 sm:gap-4 shrink-0'
-            }
-          >
+          {/* Right: Dólar y Clima en Comunidad / Suscripciones y Mi Cuenta en Comercial */}
+          <div className="flex items-center gap-1 min-[360px]:gap-2 sm:gap-4 shrink-0">
+            {effectivePortal === 'comunidad' && (
+              <div className="flex items-center min-w-0">
+                <MarketWeatherWidget variant="compact" />
+              </div>
+            )}
+
             {/* Mobile Search Icon */}
             <button
               type="button"
