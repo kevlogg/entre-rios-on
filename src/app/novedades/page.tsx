@@ -270,7 +270,7 @@ export default function NovedadesPage() {
 
   return (
     <DynamicLayoutWrapper heroContent={heroContent} portal="comunidad" showSideBanners={false}>
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 w-full">
+      <div className="w-full py-2 sm:py-4 space-y-8">
 
         {/* Mensaje de Éxito / Notificación de Nota Pendiente */}
         {successMsg && (
@@ -629,7 +629,7 @@ export default function NovedadesPage() {
             </div>
           </div>
         )}
-      </main>
+      </div>
     </DynamicLayoutWrapper>
   );
 }

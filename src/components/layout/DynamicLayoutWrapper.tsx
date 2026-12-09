@@ -64,7 +64,13 @@ function DynamicLayoutContent({
       <ClientHeader portal={resolvedPortal} />
 
       {/* 2. Main Content Container */}
-      <div className="w-full max-w-[1540px] mx-auto px-2 min-[360px]:px-3 sm:px-4 lg:px-6 py-2 sm:py-3 flex-1">
+      <div
+        className={
+          shouldRenderSideBanners
+            ? 'w-full max-w-[1540px] mx-auto px-2 min-[360px]:px-3 sm:px-4 lg:px-6 py-2 sm:py-3 flex-1'
+            : 'w-full max-w-[1480px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-5 flex-1'
+        }
+      >
         
         {/* MOBILE VIEW (< lg) */}
         <div className="lg:hidden w-full space-y-3">

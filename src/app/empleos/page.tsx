@@ -235,7 +235,7 @@ export default function EmpleosPage() {
 
   return (
     <DynamicLayoutWrapper portal="comunidad" showSideBanners={false}>
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 w-full">
+      <div className="w-full py-2 sm:py-4 space-y-8">
         
         {/* Breadcrumb Glass Badge */}
         <div className="bg-white/15 backdrop-blur-md border border-white/25 px-4 py-2 rounded-2xl w-fit flex items-center gap-2 text-xs font-extrabold text-white shadow-xs">
@@ -799,7 +799,7 @@ export default function EmpleosPage() {
           </div>
         )}
 
-      </main>
+      </div>
     </DynamicLayoutWrapper>
   );
 }
