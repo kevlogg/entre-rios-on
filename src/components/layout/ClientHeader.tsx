@@ -809,8 +809,15 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
             )}
           </div>
 
-          {/* Center: Buscador Centrado */}
-          <div ref={searchContainerRef} className="hidden lg:block flex-1 max-w-xl mx-auto relative z-30">
+          {/* Center: Buscador Centrado (en Comunidad se expande hasta el borde derecho) */}
+          <div
+            ref={searchContainerRef}
+            className={
+              effectivePortal === 'comunidad'
+                ? 'hidden lg:block flex-1 relative z-30'
+                : 'hidden lg:block flex-1 max-w-xl mx-auto relative z-30'
+            }
+          >
             <form onSubmit={handleSearchSubmit} className="relative flex items-center h-10 w-full">
               <input
                 type="text"
@@ -924,7 +931,13 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
           </div>
 
           {/* Right: Publicá tu negocio, Mi cuenta, Carrito / Mobile toggle */}
-          <div className="flex items-center gap-1 min-[360px]:gap-2 sm:gap-4 shrink-0">
+          <div
+            className={
+              effectivePortal === 'comunidad'
+                ? 'flex lg:hidden items-center gap-1 min-[360px]:gap-2 sm:gap-4 shrink-0'
+                : 'flex items-center gap-1 min-[360px]:gap-2 sm:gap-4 shrink-0'
+            }
+          >
             {/* Mobile Search Icon */}
             <button
               type="button"
@@ -935,21 +948,8 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
               <Search className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
             </button>
 
-            {/* Botón Destacado: En Comunidad lleva a Comercial / En Comercial lleva a Suscripciones */}
-            {effectivePortal === 'comunidad' ? (
-              <a
-                href={commercialUrl}
-                target={commercialUrl.startsWith('http') ? '_blank' : undefined}
-                rel={commercialUrl.startsWith('http') ? 'noopener noreferrer' : undefined}
-                className="hidden md:flex items-center gap-2 text-xs sm:text-sm font-black text-slate-900 bg-white/80 hover:bg-white border border-slate-300 hover:border-[#0047BA]/50 shadow-2xs hover:shadow-xs transition-all py-1.5 px-3 rounded-xl group cursor-pointer hover:scale-105"
-                title="Ir a ON+ Comercial / Tu Compra"
-              >
-                <div className="w-6 h-6 rounded-lg bg-gradient-to-tr from-[#00ADB5] via-[#0047BA] to-[#7B2CBF] text-white flex items-center justify-center shadow-xs shrink-0 group-hover:scale-110 transition-transform">
-                  <ShoppingBag className="w-3.5 h-3.5 fill-current" />
-                </div>
-                <span className="tracking-tight group-hover:text-[#0047BA] transition-colors">ON+ Comercial ↗</span>
-              </a>
-            ) : (
+            {/* Botón Destacado: Solo en Comercial lleva a Suscripciones */}
+            {effectivePortal !== 'comunidad' && (
               <Link
                 href="/planes"
                 prefetch={false}
@@ -993,16 +993,8 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
               )
             )}
 
-            {/* Acceso Rápido: Turismo en Comunidad / Catálogo en Comercial */}
-            {effectivePortal === 'comunidad' ? (
-              <Link
-                href="/turismo"
-                className="p-1.5 sm:p-2 text-slate-800 hover:text-[#0047BA] hover:bg-slate-200/80 rounded-lg transition-colors cursor-pointer"
-                title="Guía Turística del Litoral"
-              >
-                <Palmtree className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-slate-800" />
-              </Link>
-            ) : (
+            {/* Acceso Rápido: Catálogo en Comercial */}
+            {effectivePortal !== 'comunidad' && (
               <Link
                 href="/catalogo"
                 className="p-1.5 sm:p-2 text-slate-800 hover:text-[#0047BA] hover:bg-slate-200/80 rounded-lg transition-colors cursor-pointer"

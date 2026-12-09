@@ -1,6 +1,7 @@
+import crypto from 'node:crypto';
 import * as cheerio from 'cheerio';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { areTitlesSimilar, interleaveNewsLists } from '@/lib/utils/news-mix';
+import { areTitlesSimilar, extractTitleKeywords, interleaveNewsLists } from '@/lib/utils/news-mix';
 
 export interface RegionalPortalSource {
   id: string;
@@ -414,16 +415,23 @@ Respondé EXCLUSIVAMENTE en formato JSON válido con la siguiente estructura:
   return null;
 }
 
+const KNOWN_PLACEHOLDER_IMAGE_HASHES = new Set([
+  '6797a5e21db470bd944e0ccb539a803d', // Bing News generic typewriter "News"
+  '592b3f5d000cb9e909792c6226d559c8', // Bing News generic typewriter "News" variant
+]);
+
 /**
  * Downloads full-resolution scraped image respecting anti-hotlinking headers,
+ * rejects known generic placeholders or duplicate image hashes,
  * and uploads it directly to Supabase Storage so that it serves at 100% crystal-clear quality.
  */
 async function persistImageToSupabaseStorage(
   imageUrl: string,
   referer: string,
-  portalId: string
-): Promise<string> {
-  if (!imageUrl || imageUrl.startsWith('/images/')) return imageUrl;
+  portalId: string,
+  usedImageHashes?: Set<string>
+): Promise<string | null> {
+  if (!imageUrl || imageUrl.startsWith('/images/')) return null;
 
   // Strip hash fragments or cache-busters before fetching
   const cleanUrl = imageUrl.split('#')[0].trim();
@@ -433,8 +441,8 @@ async function persistImageToSupabaseStorage(
   } else if (portalId === 'ellitoral') {
     // Reemplazar thumbnails de 300x200 o 248x166 por el banner maestro 1300x655
     targetUrl = cleanUrl.replace(/_([0-9]+x[0-9]+)__/, '_1300x655__');
-  } else if (portalId === 'reuters' && targetUrl.includes('bing.com/th')) {
-    // Asegurar máxima resolución 1200x630 sin bordes blancos para notas de Reuters
+  } else if (targetUrl.includes('bing.com/th')) {
+    // Asegurar máxima resolución 1200x630 sin bordes blancos
     targetUrl = normalizeBingThumbUrl(cleanUrl);
   }
 
@@ -458,33 +466,123 @@ async function persistImageToSupabaseStorage(
       });
     }
 
-    if (!res.ok) return imageUrl;
+    if (!res.ok) return null;
+
+    const contentType = res.headers.get('content-type') || '';
+    if (contentType && !contentType.startsWith('image/')) return null;
 
     const buffer = Buffer.from(await res.arrayBuffer());
-    if (buffer.length < 500) return imageUrl; // Demasiado pequeño o respuesta vacía
+    if (buffer.length < 2500) return null; // Demasiado pequeño, ícono o respuesta vacía
 
-    const contentType = res.headers.get('content-type') || 'image/jpeg';
-    const ext = contentType.includes('webp') ? 'webp' : contentType.includes('png') ? 'png' : 'jpg';
+    const hash = crypto.createHash('md5').update(buffer).digest('hex');
+    if (KNOWN_PLACEHOLDER_IMAGE_HASHES.has(hash)) {
+      console.warn(`[News Image] Rejected generic placeholder image (${hash}) for ${portalId}`);
+      return null;
+    }
+    if (usedImageHashes?.has(hash)) {
+      console.warn(`[News Image] Rejected duplicate image (${hash}) for ${portalId}`);
+      return null;
+    }
+
+    const effectiveType = contentType || 'image/jpeg';
+    const ext = effectiveType.includes('webp') ? 'webp' : effectiveType.includes('png') ? 'png' : 'jpg';
     const storagePath = `news/${Date.now()}-${portalId}-${Math.random().toString(36).substring(2, 7)}.${ext}`;
 
     const { error: uploadError } = await supabase.storage
       .from('commerces')
       .upload(storagePath, buffer, {
-        contentType,
+        contentType: effectiveType,
         upsert: true,
       });
 
     if (uploadError) {
       console.warn('Storage upload error for news:', uploadError.message);
-      return imageUrl;
+      return null;
     }
 
+    usedImageHashes?.add(hash);
     const { data: pubData } = supabase.storage.from('commerces').getPublicUrl(storagePath);
-    return pubData.publicUrl || imageUrl;
+    return pubData.publicUrl || null;
   } catch (err) {
     console.warn('Error persisting image to Supabase:', err);
-    return imageUrl;
+    return null;
   }
+}
+
+/**
+ * Searches for a real, story-specific photo when the primary source image is missing,
+ * blocked, or a generic placeholder (like Bing's typewriter "News" image).
+ */
+async function findCharacteristicNewsImage(
+  title: string,
+  portalId: string,
+  usedImageHashes: Set<string>
+): Promise<string | null> {
+  const keywords = extractTitleKeywords(title).slice(0, 6).join(' ');
+  if (!keywords) return null;
+
+  try {
+    const rssUrl = `https://www.bing.com/news/search?q=${encodeURIComponent(keywords)}&format=rss&mkt=es-ar`;
+    const res = await fetch(rssUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+        'Accept': 'application/xml,text/xml,*/*',
+      },
+      next: { revalidate: 0 },
+    });
+
+    if (res.ok) {
+      const xml = await res.text();
+      const $ = cheerio.load(xml, { xmlMode: true });
+      const candidates = $('item')
+        .toArray()
+        .map((el) => $(el).find('News\\:Image, image').text().trim())
+        .filter(Boolean)
+        .slice(0, 8);
+
+      for (const rawImg of candidates) {
+        const uploaded = await persistImageToSupabaseStorage(
+          normalizeBingThumbUrl(rawImg),
+          'https://www.bing.com/',
+          portalId,
+          usedImageHashes
+        );
+        if (uploaded) return uploaded;
+      }
+    }
+  } catch {
+    // fall through to Wikimedia Commons
+  }
+
+  try {
+    const wikiUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=5&gsrsearch=${encodeURIComponent(keywords)}&prop=imageinfo&iiprop=url|mime&iiurlwidth=1200&format=json`;
+    const wikiRes = await fetch(wikiUrl, {
+      headers: { 'User-Agent': 'ONMASPortal/1.0' },
+      next: { revalidate: 0 },
+    });
+    if (wikiRes.ok) {
+      const json = await wikiRes.json().catch(() => ({}));
+      const pages = Object.values(json?.query?.pages || {}) as any[];
+      for (const p of pages) {
+        const info = p?.imageinfo?.[0];
+        const mime = String(info?.mime || '');
+        const imgUrl = info?.thumburl || info?.url;
+        if (imgUrl && (mime.includes('jpeg') || mime.includes('png') || mime.includes('webp'))) {
+          const uploaded = await persistImageToSupabaseStorage(
+            imgUrl,
+            'https://commons.wikimedia.org/',
+            portalId,
+            usedImageHashes
+          );
+          if (uploaded) return uploaded;
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  return null;
 }
 
 /**
@@ -581,6 +679,7 @@ export async function syncDailyRegionalNews(force = false): Promise<{
       .filter((img: string) => img && !img.startsWith('/images/'))
   );
   const existingUrls = new Set<string>();
+  const usedImageHashes = new Set<string>(KNOWN_PLACEHOLDER_IMAGE_HASHES);
   const syncedPortalsToday = new Set<string>();
   let reutersSyncedToday = 0;
 
@@ -653,12 +752,21 @@ export async function syncDailyRegionalNews(force = false): Promise<{
         return { portal: scraped.portalName, title: rewritten.title, success: true, error: 'Nota repetida omitida' };
       }
 
-      // Persistir imagen en Supabase Storage en máxima calidad
-      const persistedImageUrl = await persistImageToSupabaseStorage(
+      // Persistir imagen en Supabase Storage en máxima calidad (rechazando placeholders genéricos o repetidos)
+      let persistedImageUrl = await persistImageToSupabaseStorage(
         scraped.imageUrl || '',
         scraped.portalId === 'reuters' ? 'https://www.reuters.com/' : scraped.articleUrl,
-        scraped.portalId
+        scraped.portalId,
+        usedImageHashes
       );
+
+      if (!persistedImageUrl) {
+        persistedImageUrl = await findCharacteristicNewsImage(
+          rewritten.title || scraped.originalTitle,
+          scraped.portalId,
+          usedImageHashes
+        );
+      }
 
       const formattedDate = new Date().toLocaleDateString('es-AR', {
         day: 'numeric',
