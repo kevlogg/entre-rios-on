@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { interleaveNewsLists } from '@/lib/utils/news-mix';
+import { areTitlesSimilar, interleaveNewsLists } from '@/lib/utils/news-mix';
 
 export interface RegionalPortalSource {
   id: string;
@@ -68,9 +68,18 @@ export const REGIONAL_PORTALS: RegionalPortalSource[] = [
     defaultCityId: 'gualeguaychu',
     provinceId: 'entre-rios',
   },
+  {
+    id: 'unoentrerios',
+    name: 'UNO Entre Ríos',
+    url: 'https://www.unoentrerios.com.ar/',
+    defaultCityName: 'Paraná / Entre Ríos',
+    defaultCityId: 'parana',
+    provinceId: 'entre-rios',
+  },
 ];
 
-const REUTERS_DAILY_LIMIT = 3;
+const REGIONAL_DAILY_LIMIT = 8;
+const REUTERS_DAILY_LIMIT = 2;
 
 interface RawScrapedStory {
   portalId: string;
@@ -118,10 +127,19 @@ function normalizeBingThumbUrl(rawUrl: string): string {
   return clean;
 }
 
+interface PortalCandidate {
+  title: string;
+  link: string;
+  imageUrl: string;
+}
+
 /**
- * Scrapes the primary featured headline from a regional portal
+ * Scrapes multiple candidate headlines from a regional portal homepage so duplicates can be skipped.
  */
-async function scrapePortalTopStory(portal: RegionalPortalSource): Promise<RawScrapedStory | null> {
+async function scrapePortalCandidateStories(
+  portal: RegionalPortalSource,
+  limit = 6
+): Promise<PortalCandidate[]> {
   try {
     const res = await fetch(portal.url, {
       headers: {
@@ -132,25 +150,42 @@ async function scrapePortalTopStory(portal: RegionalPortalSource): Promise<RawSc
       next: { revalidate: 0 },
     });
 
-    if (!res.ok) return null;
+    if (!res.ok) return [];
     const html = await res.text();
     const $ = cheerio.load(html);
-
-    let title = '';
-    let link = '';
-    let imageUrl = '';
 
     const IGNORE_PATTERNS = [
       /horóscopo/i, /pronóstico/i, /quiniela/i, /clima hoy/i, /efemérides/i,
       /clasificados/i, /radio en vivo/i, /vivo/i, /sorteo/i
     ];
 
+    const candidates: PortalCandidate[] = [];
+    const seenLinks = new Set<string>();
+
+    const pushCandidate = (rawTitle: string, rawHref: string, rawImg: string) => {
+      if (candidates.length >= limit) return;
+      const text = (rawTitle || '').trim().replace(/\s+/g, ' ');
+      if (text.length < 25 || IGNORE_PATTERNS.some((p) => p.test(text))) return;
+      if (!rawHref) return;
+
+      const link = rawHref.startsWith('http') ? rawHref : new URL(rawHref, portal.url).href;
+      const cleanLink = link.toLowerCase().trim();
+      if (seenLinks.has(cleanLink)) return;
+      seenLinks.add(cleanLink);
+
+      let imageUrl = rawImg ? rawImg.split(' ')[0].trim() : '';
+      if (imageUrl && !imageUrl.startsWith('http')) {
+        imageUrl = new URL(imageUrl, portal.url).href;
+      }
+
+      candidates.push({ title: text, link, imageUrl });
+    };
+
     $('article, .nota, .article, .card-noticia, .main-story, .story, .c-story, div[class*="nota"], div[class*="card"]').each((_, el) => {
-      if (title) return;
+      if (candidates.length >= limit) return;
       const heading = $(el).find('h1, h2, h3, .title, .titular').first();
       const text = (heading.text() || '').trim().replace(/\s+/g, ' ');
 
-      // Find valid article link: not empty, not #, not author/tag/static pages
       let href = '';
       const headingA = heading.is('a') ? heading : heading.find('a[href]').first();
       const hA = headingA.attr('href');
@@ -185,87 +220,84 @@ async function scrapePortalTopStory(portal: RegionalPortalSource): Promise<RawSc
         });
       }
 
-      if (text.length >= 25 && href && !IGNORE_PATTERNS.some((p) => p.test(text))) {
-        title = text;
-        link = href.startsWith('http') ? href : new URL(href, portal.url).href;
-        const img = $(el).find('img').first();
-        const rawImg = img.attr('src') || img.attr('data-src') || img.attr('data-lazy-src') || img.attr('srcset') || '';
-        imageUrl = rawImg ? rawImg.split(' ')[0].trim() : '';
-        if (imageUrl && !imageUrl.startsWith('http')) {
-          imageUrl = new URL(imageUrl, portal.url).href;
-        }
-      }
+      const img = $(el).find('img').first();
+      const rawImg = img.attr('src') || img.attr('data-src') || img.attr('data-lazy-src') || img.attr('srcset') || '';
+      pushCandidate(text, href, rawImg);
     });
 
-    // Fallback: search h1 a, h2 a, h3 a
-    if (!title) {
+    if (candidates.length < limit) {
       $('h1 a, h2 a, h3 a').each((_, el) => {
-        if (title) return;
+        if (candidates.length >= limit) return;
         const text = $(el).text().trim().replace(/\s+/g, ' ');
-        const href = $(el).attr('href');
+        const href = $(el).attr('href') || '';
         if (
           href &&
           href !== '#' &&
           !href.startsWith('#') &&
           !href.includes('/autor/') &&
-          !href.includes('/tag/') &&
-          text.length >= 25 &&
-          !IGNORE_PATTERNS.some((p) => p.test(text))
+          !href.includes('/tag/')
         ) {
-          title = text;
-          link = href.startsWith('http') ? href : new URL(href, portal.url).href;
+          pushCandidate(text, href, '');
         }
       });
     }
 
-    if (!title || !link) return null;
-
-    // Fetch the article details page to grab full paragraphs
-    let rawText = '';
-    try {
-      const articleRes = await fetch(link, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-        },
-      });
-      if (articleRes.ok) {
-        const articleHtml = await articleRes.text();
-        const $art = cheerio.load(articleHtml);
-
-        // Grab og:image / twitter:image (always prioritize over small index thumbnails to ensure crystal-clear HD)
-        const ogImg = $art('meta[property="og:image"]').attr('content') || $art('meta[name="twitter:image"]').attr('content');
-        if (ogImg && !ogImg.includes('logo') && !ogImg.includes('placeholder') && !ogImg.includes('favicon')) {
-          imageUrl = ogImg.startsWith('http') ? ogImg : new URL(ogImg, portal.url).href;
-        }
-
-        const paragraphs: string[] = [];
-        $art('article p, .article-body p, .cuerpo p, .entry-content p, .detail-body p, p').each((_, pel) => {
-          const pText = $art(pel).text().trim().replace(/\s+/g, ' ');
-          if (pText.length > 45 && !pText.toLowerCase().includes('suscribite') && !pText.toLowerCase().includes('derechos reservados')) {
-            paragraphs.push(pText);
-          }
-        });
-        rawText = paragraphs.slice(0, 6).join('\n\n');
-      }
-    } catch {
-      rawText = title;
-    }
-
-    return {
-      portalId: portal.id,
-      portalName: portal.name,
-      originalTitle: title,
-      articleUrl: link,
-      imageUrl: imageUrl || FALLBACK_IMAGES[portal.defaultCityId] || FALLBACK_IMAGES.default,
-      rawText: rawText || title,
-      defaultCityName: portal.defaultCityName,
-      defaultCityId: portal.defaultCityId,
-      provinceId: portal.provinceId,
-    };
+    return candidates;
   } catch (err) {
     console.warn(`Error scraping ${portal.name}:`, (err as Error).message);
-    return null;
+    return [];
   }
+}
+
+/**
+ * Fetches full article paragraphs and og:image for a selected regional candidate.
+ */
+async function enrichPortalCandidate(
+  portal: RegionalPortalSource,
+  candidate: PortalCandidate
+): Promise<RawScrapedStory> {
+  let imageUrl = candidate.imageUrl;
+  let rawText = '';
+
+  try {
+    const articleRes = await fetch(candidate.link, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+      },
+    });
+    if (articleRes.ok) {
+      const articleHtml = await articleRes.text();
+      const $art = cheerio.load(articleHtml);
+
+      const ogImg = $art('meta[property="og:image"]').attr('content') || $art('meta[name="twitter:image"]').attr('content');
+      if (ogImg && !ogImg.includes('logo') && !ogImg.includes('placeholder') && !ogImg.includes('favicon')) {
+        imageUrl = ogImg.startsWith('http') ? ogImg : new URL(ogImg, portal.url).href;
+      }
+
+      const paragraphs: string[] = [];
+      $art('article p, .article-body p, .cuerpo p, .entry-content p, .detail-body p, p').each((_, pel) => {
+        const pText = $art(pel).text().trim().replace(/\s+/g, ' ');
+        if (pText.length > 45 && !pText.toLowerCase().includes('suscribite') && !pText.toLowerCase().includes('derechos reservados')) {
+          paragraphs.push(pText);
+        }
+      });
+      rawText = paragraphs.slice(0, 6).join('\n\n');
+    }
+  } catch {
+    rawText = candidate.title;
+  }
+
+  return {
+    portalId: portal.id,
+    portalName: portal.name,
+    originalTitle: candidate.title,
+    articleUrl: candidate.link,
+    imageUrl: imageUrl || FALLBACK_IMAGES[portal.defaultCityId] || FALLBACK_IMAGES.default,
+    rawText: rawText || candidate.title,
+    defaultCityName: portal.defaultCityName,
+    defaultCityId: portal.defaultCityId,
+    provinceId: portal.provinceId,
+  };
 }
 
 export type CommunityCategory = 'Festival' | 'Gastronomía' | 'Cultura' | 'Deportes' | 'Turismo' | 'Emprendedores';
@@ -519,8 +551,8 @@ export async function scrapeReutersTopStories(limit: number = 5): Promise<RawScr
 
 /**
  * Main function: Syncs 10 news articles daily:
- * - 7 from distinct Regional Portals (El Once, El Litoral, Aire de Santa Fe, Rosario3, Uno Santa Fe, Diario Río Uruguay, El Día Online)
- * - 3 from Reuters (Internacional, Finanzas & Actualidad)
+ * - 8 from Regional Portals (without repeating stories across portals or previous days)
+ * - 2 from Reuters (Internacional, Finanzas & Actualidad)
  * Interleaves insertion order so `created_at DESC` serves a balanced regional/international mix.
  */
 export async function syncDailyRegionalNews(force = false): Promise<{
@@ -573,12 +605,34 @@ export async function syncDailyRegionalNews(force = false): Promise<{
     }
   });
 
-  const isStoryDuplicate = (scraped: RawScrapedStory) => {
-    const cleanUrl = scraped.articleUrl.toLowerCase().trim();
+  const isTitleDuplicate = (candidateTitle: string) => {
+    const clean = (candidateTitle || '').toLowerCase().trim();
+    if (!clean) return false;
+    if (existingTitles.has(clean)) return true;
+    for (const existing of existingTitles) {
+      if (areTitlesSimilar(existing, clean)) return true;
+    }
+    return false;
+  };
+
+  const isStoryDuplicate = (scraped: { originalTitle: string; articleUrl: string; imageUrl?: string }) => {
+    const cleanUrl = (scraped.articleUrl || '').toLowerCase().trim();
     const isUrlDup = Boolean(cleanUrl && !cleanUrl.endsWith('/#') && !cleanUrl.endsWith('#') && existingUrls.has(cleanUrl));
     const isImgDup = Boolean(scraped.imageUrl && existingImages.has(scraped.imageUrl));
-    const isTitleDup = existingTitles.has(scraped.originalTitle.toLowerCase().trim());
+    const isTitleDup = isTitleDuplicate(scraped.originalTitle);
     return isUrlDup || isImgDup || isTitleDup;
+  };
+
+  const registerSeenStory = (title: string, url?: string, imageUrl?: string) => {
+    const cleanTitle = (title || '').toLowerCase().trim();
+    if (cleanTitle) existingTitles.add(cleanTitle);
+    const cleanUrl = (url || '').toLowerCase().trim();
+    if (cleanUrl && !cleanUrl.endsWith('/#') && !cleanUrl.endsWith('#')) {
+      existingUrls.add(cleanUrl);
+    }
+    if (imageUrl && !imageUrl.startsWith('/images/')) {
+      existingImages.add(imageUrl);
+    }
   };
 
   // Helper para procesar y guardar una noticia
@@ -593,6 +647,10 @@ export async function syncDailyRegionalNews(force = false): Promise<{
       const rewritten = await rewriteNewsWithGemini(scraped);
       if (!rewritten || !rewritten.title) {
         return { portal: scraped.portalName, title: scraped.originalTitle, success: false, error: 'IA no devolvió texto' };
+      }
+
+      if (isTitleDuplicate(rewritten.title)) {
+        return { portal: scraped.portalName, title: rewritten.title, success: true, error: 'Nota repetida omitida' };
       }
 
       // Persistir imagen en Supabase Storage en máxima calidad
@@ -640,9 +698,8 @@ export async function syncDailyRegionalNews(force = false): Promise<{
         return { portal: scraped.portalName, title: rewritten.title, success: false, error: insertError.message };
       }
 
-      existingTitles.add(rewritten.title.toLowerCase().trim());
-      if (scraped.imageUrl) existingImages.add(scraped.imageUrl);
-      if (cleanUrl) existingUrls.add(cleanUrl);
+      registerSeenStory(rewritten.title, cleanUrl, scraped.imageUrl);
+      registerSeenStory(scraped.originalTitle);
 
       return { portal: scraped.portalName, title: rewritten.title, success: true };
     } catch (err) {
@@ -650,63 +707,110 @@ export async function syncDailyRegionalNews(force = false): Promise<{
     }
   };
 
-  // Phase A: Scrape pending Regional Portals in parallel (up to 7 distinct portals)
+  // Phase A: Scrape pending Regional Portals in parallel (target REGIONAL_DAILY_LIMIT = 8 unique stories)
+  const regionalSyncedCount = syncedPortalsToday.size;
+  const regionalNeeded = force ? REGIONAL_DAILY_LIMIT : Math.max(0, REGIONAL_DAILY_LIMIT - regionalSyncedCount);
   const regionalScraped: RawScrapedStory[] = [];
-  const settledRegional = await Promise.allSettled(
-    REGIONAL_PORTALS.map(async (portal, index) => {
-      if (index > 0) {
-        await new Promise((r) => setTimeout(r, index * 200));
-      }
-      if (!force && syncedPortalsToday.has(portal.id)) {
-        return { status: 'skipped' as const, portal };
-      }
-      const scraped = await scrapePortalTopStory(portal);
-      if (!scraped) {
-        return { status: 'failed' as const, portal };
-      }
-      return { status: 'ready' as const, portal, scraped };
-    })
-  );
+  const regionalCandidatePools: Array<{ portal: RegionalPortalSource; candidates: PortalCandidate[] }> = [];
 
-  settledRegional.forEach((res, i) => {
-    if (res.status === 'fulfilled') {
-      const val = res.value;
-      if (val.status === 'skipped') {
-        results.push({
-          portal: val.portal.name,
-          title: 'Ya sincronizado hoy',
-          success: true,
-          error: 'Portal ya cuenta con informe publicado para el día de hoy',
-        });
-      } else if (val.status === 'failed') {
-        results.push({
-          portal: val.portal.name,
-          title: 'No se pudo obtener noticia',
-          success: false,
-          error: 'Scraping falló',
-        });
+  if (regionalNeeded > 0) {
+    const settledRegional = await Promise.allSettled(
+      REGIONAL_PORTALS.map(async (portal, index) => {
+        if (index > 0) {
+          await new Promise((r) => setTimeout(r, index * 180));
+        }
+        if (!force && syncedPortalsToday.has(portal.id)) {
+          return { status: 'skipped' as const, portal };
+        }
+        const candidates = await scrapePortalCandidateStories(portal, 6);
+        if (candidates.length === 0) {
+          return { status: 'failed' as const, portal };
+        }
+        return { status: 'ready' as const, portal, candidates };
+      })
+    );
+
+    settledRegional.forEach((res, i) => {
+      if (res.status === 'fulfilled') {
+        const val = res.value;
+        if (val.status === 'skipped') {
+          results.push({
+            portal: val.portal.name,
+            title: 'Ya sincronizado hoy',
+            success: true,
+            error: 'Portal ya cuenta con informe publicado para el día de hoy',
+          });
+        } else if (val.status === 'failed') {
+          results.push({
+            portal: val.portal.name,
+            title: 'No se pudo obtener noticia',
+            success: false,
+            error: 'Scraping falló',
+          });
+        } else {
+          regionalCandidatePools.push({ portal: val.portal, candidates: val.candidates });
+        }
       } else {
-        regionalScraped.push(val.scraped);
+        results.push({
+          portal: REGIONAL_PORTALS[i].name,
+          title: '',
+          success: false,
+          error: res.reason?.message || 'Error desconocido',
+        });
       }
-    } else {
-      results.push({
-        portal: REGIONAL_PORTALS[i].name,
-        title: '',
-        success: false,
-        error: res.reason?.message || 'Error desconocido',
-      });
-    }
-  });
+    });
 
-  // Phase B: Scrape Reuters (capped at REUTERS_DAILY_LIMIT = 3 daily)
+    // Pass 1: pick 1 unique non-duplicate story per distinct portal
+    const usedCandidateLinks = new Set<string>();
+    for (const pool of regionalCandidatePools) {
+      if (regionalScraped.length >= regionalNeeded) break;
+      const picked = pool.candidates.find((c) => {
+        const cleanLink = c.link.toLowerCase().trim();
+        if (usedCandidateLinks.has(cleanLink)) return false;
+        return !isStoryDuplicate({ originalTitle: c.title, articleUrl: c.link, imageUrl: c.imageUrl });
+      });
+      if (picked) {
+        usedCandidateLinks.add(picked.link.toLowerCase().trim());
+        const enriched = await enrichPortalCandidate(pool.portal, picked);
+        if (!isStoryDuplicate(enriched)) {
+          registerSeenStory(enriched.originalTitle, enriched.articleUrl, enriched.imageUrl);
+          regionalScraped.push(enriched);
+        }
+      }
+    }
+
+    // Pass 2: if any portal failed/skipped and we still need up to regionalNeeded (8), fill from remaining candidates
+    if (regionalScraped.length < regionalNeeded) {
+      for (const pool of regionalCandidatePools) {
+        if (regionalScraped.length >= regionalNeeded) break;
+        for (const candidate of pool.candidates) {
+          if (regionalScraped.length >= regionalNeeded) break;
+          const cleanLink = candidate.link.toLowerCase().trim();
+          if (usedCandidateLinks.has(cleanLink)) continue;
+          if (isStoryDuplicate({ originalTitle: candidate.title, articleUrl: candidate.link, imageUrl: candidate.imageUrl })) {
+            continue;
+          }
+          usedCandidateLinks.add(cleanLink);
+          const enriched = await enrichPortalCandidate(pool.portal, candidate);
+          if (!isStoryDuplicate(enriched)) {
+            registerSeenStory(enriched.originalTitle, enriched.articleUrl, enriched.imageUrl);
+            regionalScraped.push(enriched);
+          }
+        }
+      }
+    }
+  }
+
+  // Phase B: Scrape Reuters (capped at REUTERS_DAILY_LIMIT = 2 daily)
   const reutersScraped: RawScrapedStory[] = [];
   try {
     const reutersNeeded = force ? REUTERS_DAILY_LIMIT : Math.max(0, REUTERS_DAILY_LIMIT - reutersSyncedToday);
     if (reutersNeeded > 0) {
-      const pool = await scrapeReutersTopStories(6);
+      const pool = await scrapeReutersTopStories(8);
       for (const item of pool) {
         if (reutersScraped.length >= reutersNeeded) break;
         if (isStoryDuplicate(item)) continue;
+        registerSeenStory(item.originalTitle, item.articleUrl, item.imageUrl);
         reutersScraped.push(item);
       }
     } else {

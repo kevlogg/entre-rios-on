@@ -18,8 +18,8 @@ export function FeaturedDailyNews({ articles }: FeaturedDailyNewsProps) {
 
   const [activeTab, setActiveTab] = useState<'all' | 'regional' | 'reuters'>('all');
 
-  // Hasta 10 noticias principales: máximo 3 de Reuters mezcladas entre 7 portales regionales
-  const topTen = curateDailyNewsMix(articles, 10, 3);
+  // Hasta 10 noticias principales: 8 de portales regionales y 2 de Reuters Internacional
+  const topTen = curateDailyNewsMix(articles, 10, 2);
   const reutersCount = topTen.filter(isReutersArticle).length;
   const regionalCount = topTen.length - reutersCount;
 

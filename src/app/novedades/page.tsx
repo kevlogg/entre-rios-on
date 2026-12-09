@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { 
   Calendar, 
   ArrowLeft, 
@@ -72,9 +73,51 @@ const NOTICIAS_NOVEDADES = [
   },
 ];
 
+const NEWS_CATEGORY_FILTERS = [
+  { id: 'all', label: 'Todas las Novedades' },
+  { id: 'cultura', label: 'Cultura' },
+  { id: 'deportes', label: 'Deportes' },
+  { id: 'turismo', label: 'Turismo' },
+  { id: 'gastronomia', label: 'Gastronomía' },
+  { id: 'emprendedores', label: 'Emprendedores' },
+  { id: 'festival', label: 'Festival' },
+];
+
+function normalizeCategoryFilter(value: string): string {
+  return (value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
 export default function NovedadesPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#e2e8f0]" />}>
+      <NovedadesPageContent />
+    </Suspense>
+  );
+}
+
+function NovedadesPageContent() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const categoriaParam = normalizeCategoryFilter(searchParams?.get('categoria') || '');
   const [events, setEvents] = useState<CommunityEvent[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>(categoriaParam || 'all');
+
+  useEffect(() => {
+    setSelectedCategory(categoriaParam || 'all');
+  }, [categoriaParam]);
+
+  const handleSelectCategory = (catId: string) => {
+    setSelectedCategory(catId);
+    if (catId === 'all') {
+      router.replace('/novedades', { scroll: false });
+    } else {
+      router.replace(`/novedades?categoria=${encodeURIComponent(catId)}`, { scroll: false });
+    }
+  };
 
   // Modals & Auth State
   const [showNoteModal, setShowNoteModal] = useState(false);
@@ -225,7 +268,13 @@ export default function NovedadesPage() {
 
   const filteredEvents = selectedCategory === 'all'
     ? events
-    : events.filter((e) => e.category.toLowerCase().includes(selectedCategory.toLowerCase()));
+    : events.filter((e) => {
+        const normCat = normalizeCategoryFilter(e.category);
+        const normFilter = normalizeCategoryFilter(selectedCategory);
+        if (normFilter === 'deportes') return normCat.includes('deport');
+        if (normFilter === 'emprendedores') return normCat.includes('emprend') || normCat.includes('econom');
+        return normCat.includes(normFilter);
+      });
 
   const heroContent = (
     <div className="space-y-4">
@@ -285,56 +334,20 @@ export default function NovedadesPage() {
 
         {/* Category Pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none text-xs font-bold">
-          <button 
-            onClick={() => setSelectedCategory('all')}
-            className={`px-4 py-2 rounded-xl shrink-0 transition-colors cursor-pointer ${
-              selectedCategory === 'all' 
-                ? 'bg-[#0047BA] text-white shadow-xs' 
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            Todas las Novedades
-          </button>
-          <button 
-            onClick={() => setSelectedCategory('cultura')}
-            className={`px-4 py-2 rounded-xl shrink-0 transition-colors cursor-pointer ${
-              selectedCategory === 'cultura' 
-                ? 'bg-[#0047BA] text-white shadow-xs' 
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            Cultura & Festivales
-          </button>
-          <button 
-            onClick={() => setSelectedCategory('deporte')}
-            className={`px-4 py-2 rounded-xl shrink-0 transition-colors cursor-pointer ${
-              selectedCategory === 'deporte' 
-                ? 'bg-[#0047BA] text-white shadow-xs' 
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            Deportes & Maratón
-          </button>
-          <button 
-            onClick={() => setSelectedCategory('economía')}
-            className={`px-4 py-2 rounded-xl shrink-0 transition-colors cursor-pointer ${
-              selectedCategory === 'economía' 
-                ? 'bg-[#0047BA] text-white shadow-xs' 
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            Capacitaciones & Comercio
-          </button>
-          <button 
-            onClick={() => setSelectedCategory('turismo')}
-            className={`px-4 py-2 rounded-xl shrink-0 transition-colors cursor-pointer ${
-              selectedCategory === 'turismo' 
-                ? 'bg-[#0047BA] text-white shadow-xs' 
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            Turismo & Gastronomía
-          </button>
+          {NEWS_CATEGORY_FILTERS.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => handleSelectCategory(cat.id)}
+              className={`px-4 py-2 rounded-xl shrink-0 transition-colors cursor-pointer ${
+                selectedCategory === cat.id
+                  ? 'bg-[#0047BA] text-white shadow-xs'
+                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
         </div>
 
         {/* Featured Events Grid */}

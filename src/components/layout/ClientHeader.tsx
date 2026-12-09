@@ -30,7 +30,10 @@ import {
   UtensilsCrossed,
   Palmtree,
   Gift,
-  ExternalLink
+  ExternalLink,
+  Newspaper,
+  Briefcase,
+  PlusCircle
 } from 'lucide-react';
 import { trackSearchQuery, trackCitySelect } from '@/lib/analytics/events';
 import { PROVINCES, getCitiesByProvince, getProvinceBySlug, getCityBySlug } from '@/lib/constants/locations';
@@ -297,6 +300,15 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
   const [isProvinceDropdownOpen, setIsProvinceDropdownOpen] = useState(false);
   const [isCategoriesHovered, setIsCategoriesHovered] = useState(false);
   const categoriesTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const [isMoreMenuHovered, setIsMoreMenuHovered] = useState(false);
+  const moreMenuTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const [currentUrlSearch, setCurrentUrlSearch] = useState('');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      setCurrentUrlSearch(window.location.search);
+    }
+  }, [pathname]);
 
   const activeProvinces = useActiveProvinces();
 
@@ -590,20 +602,45 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
     }, 200);
   };
 
+  const handleMoreMenuMouseEnter = () => {
+    if (moreMenuTimeoutRef.current) clearTimeout(moreMenuTimeoutRef.current);
+    setIsMoreMenuHovered(true);
+  };
+
+  const handleMoreMenuMouseLeave = () => {
+    moreMenuTimeoutRef.current = setTimeout(() => {
+      setIsMoreMenuHovered(false);
+    }, 200);
+  };
+
+  const communityMoreLinks = useMemo(
+    () => [
+      { name: 'Todas las Novedades', subtitle: 'Ver todas las noticias sin filtros', href: '/novedades', icon: Newspaper },
+      { name: 'Turismo & Termas', subtitle: 'Guía turística del Litoral', href: '/turismo', icon: Palmtree },
+      { name: 'Sorteos ON+', subtitle: 'Participá gratis cada mes', href: '/sorteos', icon: Gift },
+      { name: 'Bolsa de Empleo', subtitle: 'Búsquedas y ofertas laborales', href: '/empleos', icon: Briefcase },
+      { name: 'Publicar Aviso', subtitle: 'Sumá tu clasificado gratis', href: '/clasificados/nuevo', icon: PlusCircle },
+    ],
+    []
+  );
+
   // Enlaces de la barra superior según portal activo (Comunidad vs Comercial)
   const subNavLinks = useMemo(() => {
     if (effectivePortal === 'comunidad') {
       return [
-        { name: 'INICIO', href: '/', isCategory: false, isExternal: false, isHighlight: false },
-        { name: 'AGENDA & NOVEDADES', href: '/novedades', isCategory: false, isExternal: false, isHighlight: false },
-        { name: 'TURISMO & TERMAS', href: '/turismo', isCategory: false, isExternal: false, isHighlight: false },
-        { name: 'SORTEOS ON+', href: '/sorteos', isCategory: false, isExternal: false, isHighlight: false },
-        { name: 'BOLSA DE EMPLEO', href: '/empleos', isCategory: false, isExternal: false, isHighlight: false },
-        { name: 'PUBLICAR AVISO', href: '/clasificados/nuevo', isCategory: false, isExternal: false, isHighlight: false },
+        { name: 'INICIO', href: '/', isCategory: false, isMoreMenu: false, isExternal: false, isHighlight: false },
+        { name: 'CULTURA', href: '/novedades?categoria=cultura', isCategory: false, isMoreMenu: false, isExternal: false, isHighlight: false },
+        { name: 'DEPORTES', href: '/novedades?categoria=deportes', isCategory: false, isMoreMenu: false, isExternal: false, isHighlight: false },
+        { name: 'TURISMO', href: '/novedades?categoria=turismo', isCategory: false, isMoreMenu: false, isExternal: false, isHighlight: false },
+        { name: 'GASTRONOMÍA', href: '/novedades?categoria=gastronomia', isCategory: false, isMoreMenu: false, isExternal: false, isHighlight: false },
+        { name: 'EMPRENDEDORES', href: '/novedades?categoria=emprendedores', isCategory: false, isMoreMenu: false, isExternal: false, isHighlight: false },
+        { name: 'FESTIVAL', href: '/novedades?categoria=festival', isCategory: false, isMoreMenu: false, isExternal: false, isHighlight: false },
+        { name: 'MÁS', href: '/novedades', isCategory: false, isMoreMenu: true, isExternal: false, isHighlight: false },
         { 
-          name: '🛒 ON+ COMERCIAL', 
+          name: '🛒 TIENDA ON+', 
           href: commercialUrl, 
           isCategory: false, 
+          isMoreMenu: false,
           isExternal: commercialUrl.startsWith('http'), 
           isHighlight: true 
         },
@@ -611,18 +648,19 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
     }
 
     return [
-      { name: 'INICIO', href: commercialHomeUrl, isCategory: false, isExternal: false, isHighlight: false },
-      { name: 'CATEGORÍAS', href: '/catalogo', isCategory: true, isExternal: false, isHighlight: false },
-      { name: 'COMERCIOS E INDUSTRIA', href: '/comercios', isCategory: false, isExternal: false, isHighlight: false },
-      { name: 'TURISMO', href: '/turismo', isCategory: false, isExternal: false, isHighlight: false },
-      { name: 'VENDER ON+', href: '/vender-on', isCategory: false, isExternal: false, isHighlight: false },
-      { name: 'AYUDA', href: '/ayuda', isCategory: false, isExternal: false, isHighlight: false },
-      { name: 'NOVEDADES', href: '/novedades', isCategory: false, isExternal: false, isHighlight: false },
-      { name: 'OPORTUNIDADES', href: '/oportunidades', isCategory: false, isExternal: false, isHighlight: false },
+      { name: 'INICIO', href: commercialHomeUrl, isCategory: false, isMoreMenu: false, isExternal: false, isHighlight: false },
+      { name: 'CATEGORÍAS', href: '/catalogo', isCategory: true, isMoreMenu: false, isExternal: false, isHighlight: false },
+      { name: 'COMERCIOS E INDUSTRIA', href: '/comercios', isCategory: false, isMoreMenu: false, isExternal: false, isHighlight: false },
+      { name: 'TURISMO', href: '/turismo', isCategory: false, isMoreMenu: false, isExternal: false, isHighlight: false },
+      { name: 'VENDER ON+', href: '/vender-on', isCategory: false, isMoreMenu: false, isExternal: false, isHighlight: false },
+      { name: 'AYUDA', href: '/ayuda', isCategory: false, isMoreMenu: false, isExternal: false, isHighlight: false },
+      { name: 'NOVEDADES', href: '/novedades', isCategory: false, isMoreMenu: false, isExternal: false, isHighlight: false },
+      { name: 'OPORTUNIDADES', href: '/oportunidades', isCategory: false, isMoreMenu: false, isExternal: false, isHighlight: false },
       { 
         name: '🏛️ ON+ COMUNIDAD', 
         href: communityUrl, 
         isCategory: false, 
+        isMoreMenu: false,
         isExternal: communityUrl.startsWith('http'), 
         isHighlight: true 
       },
@@ -1026,7 +1064,72 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
               className="flex items-center justify-between overflow-x-auto lg:overflow-visible scrollbar-none h-10 sm:h-11 gap-1 sm:gap-2 pr-8 lg:pr-0"
             >
             {subNavLinks.map((item) => {
-              const isActive = pathname === item.href;
+              const [itemPath, itemQuery] = item.href.split('?');
+              const isActive = itemQuery
+                ? pathname === itemPath && currentUrlSearch === `?${itemQuery}`
+                : item.isMoreMenu
+                  ? communityMoreLinks.some((m) => pathname === m.href) && !currentUrlSearch.includes('categoria=')
+                  : pathname === item.href;
+
+              if (item.isMoreMenu) {
+                return (
+                  <div
+                    key={item.name}
+                    className="relative shrink-0"
+                    onMouseEnter={handleMoreMenuMouseEnter}
+                    onMouseLeave={handleMoreMenuMouseLeave}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setIsMoreMenuHovered((prev) => !prev)}
+                      className={`flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-md text-[11px] sm:text-xs font-black tracking-wider transition-colors whitespace-nowrap cursor-pointer ${
+                        isActive || isMoreMenuHovered
+                          ? 'bg-white/25 text-white'
+                          : 'text-white/90 hover:text-white hover:bg-white/15'
+                      }`}
+                    >
+                      <span>{item.name}</span>
+                      <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${isMoreMenuHovered ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {isMoreMenuHovered && (
+                      <div
+                        className="absolute top-full right-0 mt-1.5 w-72 bg-white border border-slate-200/90 rounded-2xl p-2 shadow-2xl z-50 animate-in fade-in slide-in-from-top-1.5 duration-150 text-slate-800 text-left space-y-1"
+                        onMouseEnter={handleMoreMenuMouseEnter}
+                        onMouseLeave={handleMoreMenuMouseLeave}
+                      >
+                        {communityMoreLinks.map((sub) => {
+                          const SubIcon = sub.icon;
+                          const isSubActive = pathname === sub.href && !currentUrlSearch.includes('categoria=');
+                          return (
+                            <Link
+                              key={sub.href}
+                              href={sub.href}
+                              onClick={() => {
+                                setCurrentUrlSearch('');
+                                setIsMoreMenuHovered(false);
+                              }}
+                              className={`flex items-center gap-3 p-2.5 rounded-xl transition-colors group ${
+                                isSubActive ? 'bg-blue-50 text-[#0047BA]' : 'hover:bg-slate-50 text-slate-800'
+                              }`}
+                            >
+                              <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                isSubActive ? 'bg-[#0047BA] text-white' : 'bg-slate-100 text-[#0047BA] group-hover:bg-[#0047BA] group-hover:text-white transition-colors'
+                              }`}>
+                                <SubIcon className="w-4 h-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <span className="text-xs font-black block leading-tight">{sub.name}</span>
+                                <span className="text-[10px] text-slate-500 font-medium block truncate">{sub.subtitle}</span>
+                              </div>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
 
               if (item.isCategory) {
                 return (
@@ -1130,6 +1233,10 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
                 <Link
                   key={item.name}
                   href={item.href}
+                  onClick={() => {
+                    const [, q] = item.href.split('?');
+                    setCurrentUrlSearch(q ? `?${q}` : '');
+                  }}
                   className={`px-2.5 sm:px-3 py-1.5 rounded-md text-[11px] sm:text-xs font-black tracking-wider transition-colors whitespace-nowrap shrink-0 ${
                     isActive
                       ? 'bg-white/25 text-white'
@@ -1202,33 +1309,59 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
           )}
 
           <div className="flex flex-col gap-1">
-            {subNavLinks.map((item) => {
-              if (item.isExternal) {
+            {subNavLinks
+              .filter((item) => !item.isHighlight && !item.isMoreMenu)
+              .map((item) => {
+                if (item.isExternal) {
+                  return (
+                    <a
+                      key={item.name}
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="py-2 px-3 rounded-lg text-xs font-bold text-slate-800 hover:bg-slate-200/80 hover:text-[#0047BA] flex items-center justify-between"
+                    >
+                      <span>{item.name}</span>
+                      <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
+                    </a>
+                  );
+                }
                 return (
-                  <a
+                  <Link
                     key={item.name}
                     href={item.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    className="py-2 px-3 rounded-lg text-xs font-bold text-slate-800 hover:bg-slate-200/80 hover:text-[#0047BA] flex items-center justify-between"
+                    onClick={() => {
+                      const [, q] = item.href.split('?');
+                      setCurrentUrlSearch(q ? `?${q}` : '');
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className="py-2 px-3 rounded-lg text-xs font-bold text-slate-800 hover:bg-slate-200/80 hover:text-[#0047BA]"
                   >
-                    <span>{item.name}</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
-                  </a>
+                    {item.name}
+                  </Link>
                 );
-              }
-              return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="py-2 px-3 rounded-lg text-xs font-bold text-slate-800 hover:bg-slate-200/80 hover:text-[#0047BA]"
-                >
-                  {item.name}
-                </Link>
-              );
-            })}
+              })}
+            {effectivePortal === 'comunidad' && (
+              <div className="pt-2 mt-1 border-t border-slate-300/80 flex flex-col gap-1">
+                <span className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                  Más Secciones
+                </span>
+                {communityMoreLinks.map((sub) => (
+                  <Link
+                    key={sub.href}
+                    href={sub.href}
+                    onClick={() => {
+                      setCurrentUrlSearch('');
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className="py-2 px-3 rounded-lg text-xs font-bold text-slate-800 hover:bg-slate-200/80 hover:text-[#0047BA]"
+                  >
+                    {sub.name}
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="pt-2 border-t border-slate-300/80 flex gap-2">
@@ -1241,7 +1374,7 @@ export function ClientHeader({ withBackground = false, portal = 'auto' }: Client
                 className="flex-1 text-center py-2.5 bg-gradient-to-r from-[#0047BA] via-[#6C1CD1] to-[#E5007D] text-white text-xs font-black rounded-xl shadow-sm flex items-center justify-center gap-2 hover:scale-[1.01] transition-transform"
               >
                 <ShoppingBag className="w-4 h-4 text-white" />
-                <span>Ir a ON+ Comercial / Tu Compra ↗</span>
+                <span>Ir a Tienda ON+ ↗</span>
               </a>
             ) : (
               <Link

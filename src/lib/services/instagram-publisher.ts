@@ -1098,7 +1098,7 @@ export async function publishNextPendingNewsToInstagram(): Promise<PublishResult
   }
 
   const mapped = pool.map(mapDbRowToCommunityEvent);
-  const orderedMix = curateDailyNewsMix(mapped, 10, 3);
+  const orderedMix = curateDailyNewsMix(mapped, 10, 2);
 
   const candidate = orderedMix.find(
     (item) => item.igStatus !== 'PUBLISHED' && item.igStatus !== 'SKIPPED'
