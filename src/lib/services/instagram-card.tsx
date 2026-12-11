@@ -67,15 +67,15 @@ async function resolveRawImageBuffer(imageUrl?: string): Promise<Buffer> {
   return await fs.readFile(fallbackPath);
 }
 
-async function prepareBackgroundDataUri(imageUrl?: string): Promise<string> {
+async function prepareTopPhotoDataUri(imageUrl?: string): Promise<string> {
   const rawBuffer = await resolveRawImageBuffer(imageUrl);
   const jpegBuffer = await sharp(rawBuffer)
     .rotate()
-    .resize(1080, 1350, {
+    .resize(1080, 820, {
       fit: 'cover',
       position: 'attention',
     })
-    .jpeg({ quality: 88 })
+    .jpeg({ quality: 90 })
     .toBuffer();
 
   return `data:image/jpeg;base64,${jpegBuffer.toString('base64')}`;
@@ -124,25 +124,27 @@ function formatCardDate(formattedDate?: string, isoDate?: string): string {
 
 /**
  * Renders a 1080x1350 (4:5) JPEG editorial news card for Instagram using next/og + sharp.
+ * Layout: top full-bleed photo with circular top-right brand badge, centered category pill
+ * straddling the seam, and bottom gradient panel with bold uppercase centered headline.
  */
 export async function renderInstagramNewsCard(input: InstagramCardInput): Promise<Buffer> {
-  const [bgDataUri, logoDataUri] = await Promise.all([
-    prepareBackgroundDataUri(input.imageUrl),
+  const [photoDataUri, logoDataUri] = await Promise.all([
+    prepareTopPhotoDataUri(input.imageUrl),
     getLogoDataUri(),
   ]);
 
-  const title = truncateText(input.title, 132);
-  const excerpt = truncateText(input.excerpt || '', 155);
+  const title = truncateText(input.title, 130).toUpperCase();
   const dateLabel = formatCardDate(input.formattedDate, input.date);
-  const titleFontSize = title.length <= 62 ? 58 : title.length <= 92 ? 50 : 44;
+  const titleFontSize =
+    title.length <= 55 ? 52 : title.length <= 85 ? 44 : title.length <= 115 ? 38 : 34;
 
-  const categoryLabel = input.isReuters
-    ? 'INTERNACIONAL • REUTERS'
+  const pillLabel = input.isReuters
+    ? 'INTERNACIONAL'
     : (input.category || 'ACTUALIDAD').toUpperCase();
 
   const cityLabel = input.isReuters
-    ? 'Actualidad Global'
-    : input.cityName || 'Región Litoral';
+    ? 'REUTERS GLOBAL'
+    : (input.cityName || 'REGIÓN LITORAL').toUpperCase();
 
   const imgResponse = new ImageResponse(
     (
@@ -152,300 +154,234 @@ export async function renderInstagramNewsCard(input: InstagramCardInput): Promis
           height: '1350px',
           display: 'flex',
           flexDirection: 'column',
-          justifyContent: 'space-between',
           position: 'relative',
-          backgroundColor: '#020B1F',
+          backgroundColor: '#002878',
           fontFamily: 'sans-serif',
         }}
       >
-        {/* Full-bleed background news photo */}
-        <img
-          src={bgDataUri}
-          width={1080}
-          height={1350}
-          alt=""
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: '1080px',
-            height: '1350px',
-            objectFit: 'cover',
-          }}
-        />
-
-        {/* Top atmospheric scrim */}
+        {/* Top photo section (1080x820) */}
         <div
           style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
             width: '1080px',
-            height: '320px',
+            height: '820px',
             display: 'flex',
-            background: 'linear-gradient(180deg, rgba(2,11,31,0.82) 0%, rgba(2,11,31,0) 100%)',
-          }}
-        />
-
-        {/* Bottom deep editorial overlay */}
-        <div
-          style={{
-            position: 'absolute',
-            bottom: 0,
-            left: 0,
-            width: '1080px',
-            height: '780px',
-            display: 'flex',
-            background:
-              'linear-gradient(180deg, rgba(2,11,31,0) 0%, rgba(2,14,40,0.68) 28%, rgba(2,14,40,0.94) 58%, rgba(2,10,28,0.99) 100%)',
-          }}
-        />
-
-        {/* Top header bar */}
-        <div
-          style={{
             position: 'relative',
-            display: 'flex',
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            padding: '46px 56px 0 56px',
-            width: '1080px',
+            overflow: 'hidden',
+            backgroundColor: '#0F172A',
           }}
         >
+          <img
+            src={photoDataUri}
+            width={1080}
+            height={820}
+            alt=""
+            style={{
+              width: '1080px',
+              height: '820px',
+              objectFit: 'cover',
+            }}
+          />
+
+          {/* Subtle top-left corner accent */}
           <div
             style={{
+              position: 'absolute',
+              top: '-60px',
+              left: '-60px',
+              width: '140px',
+              height: '140px',
               display: 'flex',
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: '14px',
-              backgroundColor: 'rgba(2, 14, 38, 0.88)',
-              border: '2px solid rgba(0, 229, 232, 0.45)',
+              backgroundColor: '#00E5E8',
+              transform: 'rotate(45deg)',
+              opacity: 0.9,
+            }}
+          />
+
+          {/* Top-right circular brand emblem */}
+          <div
+            style={{
+              position: 'absolute',
+              top: '36px',
+              right: '40px',
+              width: '148px',
+              height: '148px',
               borderRadius: '999px',
-              padding: '12px 26px',
+              backgroundColor: 'rgba(255, 255, 255, 0.96)',
+              border: '4px solid rgba(0, 229, 232, 0.85)',
+              boxShadow: '0 10px 28px rgba(2, 11, 31, 0.35)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '4px',
+              padding: '12px',
             }}
           >
             {logoDataUri ? (
-              <img src={logoDataUri} width={76} height={34} alt="" />
+              <img
+                src={logoDataUri}
+                width={86}
+                height={38}
+                alt=""
+                style={{ objectFit: 'contain' }}
+              />
             ) : null}
+            <span
+              style={{
+                color: '#002878',
+                fontSize: '18px',
+                fontWeight: 900,
+                letterSpacing: '0.5px',
+              }}
+            >
+              ON MÁS
+            </span>
+            <span
+              style={{
+                color: '#0091A8',
+                fontSize: '11px',
+                fontWeight: 800,
+                letterSpacing: '1.6px',
+              }}
+            >
+              PORTAL
+            </span>
+          </div>
+        </div>
+
+        {/* Bottom colored headline panel (1080x530) */}
+        <div
+          style={{
+            width: '1080px',
+            height: '530px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            padding: '74px 60px 38px 60px',
+            background:
+              'linear-gradient(115deg, #002878 0%, #0047BA 48%, #0091A8 100%)',
+            borderTop: '5px solid rgba(255, 255, 255, 0.35)',
+          }}
+        >
+          {/* Centered bold uppercase headline */}
+          <div
+            style={{
+              flex: 1,
+              width: '960px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              color: '#FFFFFF',
+              fontSize: `${titleFontSize}px`,
+              fontWeight: 900,
+              lineHeight: 1.15,
+              letterSpacing: '-0.5px',
+              textShadow: '0 4px 16px rgba(0, 0, 0, 0.28)',
+            }}
+          >
+            {title}
+          </div>
+
+          {/* Footer bar: Brand on left, City & Date on right */}
+          <div
+            style={{
+              width: '960px',
+              display: 'flex',
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              paddingTop: '18px',
+              borderTop: '1.5px solid rgba(255, 255, 255, 0.22)',
+            }}
+          >
             <div
               style={{
                 display: 'flex',
                 flexDirection: 'row',
-                alignItems: 'baseline',
-                gap: '8px',
+                alignItems: 'center',
+                gap: '12px',
               }}
             >
+              {logoDataUri ? (
+                <img
+                  src={logoDataUri}
+                  width={56}
+                  height={25}
+                  alt=""
+                  style={{ objectFit: 'contain' }}
+                />
+              ) : null}
               <span
                 style={{
                   color: '#FFFFFF',
-                  fontSize: '24px',
+                  fontSize: '22px',
                   fontWeight: 900,
-                  letterSpacing: '-0.5px',
+                  letterSpacing: '0.4px',
                 }}
               >
                 ON MÁS
               </span>
               <span
                 style={{
-                  color: '#00E5E8',
-                  fontSize: '19px',
-                  fontWeight: 800,
-                  letterSpacing: '1.2px',
+                  color: '#7CEEFF',
+                  fontSize: '20px',
+                  fontWeight: 700,
                 }}
               >
-                PORTAL
+                • onmasportal.com.ar
               </span>
             </div>
-          </div>
 
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              backgroundColor: 'rgba(2, 14, 38, 0.82)',
-              border: '1.5px solid rgba(255, 255, 255, 0.2)',
-              borderRadius: '999px',
-              padding: '12px 22px',
-              color: '#E2E8F0',
-              fontSize: '19px',
-              fontWeight: 700,
-              letterSpacing: '1px',
-            }}
-          >
-            {dateLabel}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: '10px',
+                color: '#E2E8F0',
+                fontSize: '18px',
+                fontWeight: 800,
+                letterSpacing: '0.8px',
+              }}
+            >
+              <span>{cityLabel}</span>
+              <span style={{ color: '#7CEEFF' }}>•</span>
+              <span>{dateLabel}</span>
+            </div>
           </div>
         </div>
 
-        {/* Bottom editorial headline & CTA */}
+        {/* Centered floating category/urgency pill straddling the photo/panel seam */}
         <div
           style={{
-            position: 'relative',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'flex-end',
-            padding: '0 56px 52px 56px',
+            position: 'absolute',
+            top: '782px',
+            left: 0,
             width: '1080px',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
           }}
         >
-          {/* Badges row */}
           <div
             style={{
               display: 'flex',
-              flexDirection: 'row',
               alignItems: 'center',
-              gap: '14px',
-              marginBottom: '26px',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                backgroundColor: input.isReuters ? '#E11D48' : '#0047BA',
-                border: input.isReuters
-                  ? '1.5px solid rgba(255, 164, 182, 0.5)'
-                  : '1.5px solid rgba(0, 229, 232, 0.5)',
-                borderRadius: '999px',
-                padding: '10px 22px',
-                color: '#FFFFFF',
-                fontSize: '20px',
-                fontWeight: 800,
-                letterSpacing: '1.2px',
-              }}
-            >
-              {categoryLabel}
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: '8px',
-                backgroundColor: 'rgba(15, 23, 42, 0.86)',
-                border: '1.5px solid rgba(255, 255, 255, 0.22)',
-                borderRadius: '999px',
-                padding: '10px 22px',
-                color: '#F1F5F9',
-                fontSize: '20px',
-                fontWeight: 700,
-              }}
-            >
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#00E5E8"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                <circle cx="12" cy="10" r="3" />
-              </svg>
-              <span>{cityLabel}</span>
-            </div>
-          </div>
-
-          {/* Headline */}
-          <div
-            style={{
-              display: 'flex',
+              justifyContent: 'center',
+              background: 'linear-gradient(90deg, #E11D48 0%, #F97316 100%)',
+              borderRadius: '14px',
+              padding: '14px 48px',
               color: '#FFFFFF',
-              fontSize: `${titleFontSize}px`,
+              fontSize: '34px',
               fontWeight: 900,
-              lineHeight: 1.12,
-              letterSpacing: '-1px',
+              letterSpacing: '2.5px',
+              boxShadow: '0 10px 28px rgba(0, 0, 0, 0.35)',
+              border: '2px solid rgba(255, 255, 255, 0.28)',
             }}
           >
-            {title}
-          </div>
-
-          {/* Excerpt */}
-          {excerpt ? (
-            <div
-              style={{
-                display: 'flex',
-                marginTop: '20px',
-                fontSize: '26px',
-                color: '#CBD5E1',
-                lineHeight: 1.38,
-                fontWeight: 500,
-              }}
-            >
-              {excerpt}
-            </div>
-          ) : null}
-
-          {/* Neon gradient accent divider */}
-          <div
-            style={{
-              display: 'flex',
-              height: '5px',
-              width: '100%',
-              borderRadius: '999px',
-              marginTop: '34px',
-              marginBottom: '24px',
-              background: 'linear-gradient(90deg, #00E5E8 0%, #0066FF 55%, #B026FF 100%)',
-            }}
-          />
-
-          {/* Footer CTA */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              width: '100%',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'row',
-                alignItems: 'baseline',
-                gap: '8px',
-              }}
-            >
-              <span
-                style={{
-                  color: '#94A3B8',
-                  fontSize: '23px',
-                  fontWeight: 600,
-                }}
-              >
-                Leé la nota completa en
-              </span>
-              <span
-                style={{
-                  color: '#00E5E8',
-                  fontSize: '25px',
-                  fontWeight: 900,
-                }}
-              >
-                onmasportal.com.ar
-              </span>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                backgroundColor: 'rgba(0, 229, 232, 0.14)',
-                border: '1.5px solid rgba(0, 229, 232, 0.55)',
-                borderRadius: '999px',
-                padding: '10px 22px',
-                color: '#00E5E8',
-                fontSize: '18px',
-                fontWeight: 800,
-                letterSpacing: '1.2px',
-              }}
-            >
-              LINK EN BIO
-            </div>
+            {pillLabel}
           </div>
         </div>
       </div>

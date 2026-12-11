@@ -1,4 +1,4 @@
-import { CommunityEvent } from '@/types';
+import type { CommunityEvent } from '@/types';
 
 const SPANISH_STOPWORDS = new Set([
   'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'de', 'del', 'al',
@@ -105,9 +105,28 @@ export function interleaveNewsLists<T>(regional: T[], reuters: T[]): T[] {
 }
 
 /**
- * Curates up to `maxTotal` (default 10) non-duplicate stories:
+ * Groups articles into day buckets in order of first appearance (preserving `created_at DESC` recency).
+ */
+function groupArticlesByDay(articles: CommunityEvent[]): CommunityEvent[][] {
+  const buckets = new Map<string, CommunityEvent[]>();
+  for (const article of articles) {
+    const dayKey = (article.date || '').trim().slice(0, 10) || 'unknown';
+    const existing = buckets.get(dayKey);
+    if (existing) {
+      existing.push(article);
+    } else {
+      buckets.set(dayKey, [article]);
+    }
+  }
+  return Array.from(buckets.values());
+}
+
+/**
+ * Curates up to `maxTotal` (default 10) non-duplicate stories, strictly prioritizing
+ * the most recent day(s) before falling back to older days:
  * - Capping international/Reuters at `maxReuters` (default 2 of 10 -> 8 regional + 2 international)
- * - Prioritizing distinct regional portals and diverse categories so stories aren't all the same type
+ * - Prioritizing distinct regional portals and diverse categories within each day
+ * - Exhausting all unique stories from the newest day before pulling from previous days
  * - Interleaving international stories evenly among regional headlines.
  */
 export function curateDailyNewsMix(
@@ -117,20 +136,15 @@ export function curateDailyNewsMix(
 ): CommunityEvent[] {
   if (!articles || articles.length === 0) return [];
 
-  const regionalAll: CommunityEvent[] = [];
-  const reutersAll: CommunityEvent[] = [];
-
-  for (const article of articles) {
-    if (isReutersArticle(article)) {
-      reutersAll.push(article);
-    } else {
-      regionalAll.push(article);
-    }
-  }
+  const dayBuckets = groupArticlesByDay(articles);
 
   const usedIds = new Set<string>();
   const selectedTitles: string[] = [];
   const categoryCounts = new Map<string, number>();
+  const seenPortals = new Set<string>();
+
+  const reutersSelected: CommunityEvent[] = [];
+  const regionalSelected: CommunityEvent[] = [];
 
   const isDuplicateInMix = (item: CommunityEvent) => {
     if (usedIds.has(item.id)) return true;
@@ -146,29 +160,6 @@ export function curateDailyNewsMix(
     categoryCounts.set(cat, (categoryCounts.get(cat) || 0) + 1);
   };
 
-  // Pick up to `maxReuters` unique international stories, preferring distinct categories
-  const reutersSelected: CommunityEvent[] = [];
-  for (const maxPerCat of [1, 2, Infinity]) {
-    for (const item of reutersAll) {
-      if (reutersSelected.length >= maxReuters) break;
-      if (isDuplicateInMix(item)) continue;
-      const cat = getCategoryKey(item);
-      if ((categoryCounts.get(cat) || 0) >= maxPerCat) continue;
-      reutersSelected.push(item);
-      recordPick(item);
-    }
-    if (reutersSelected.length >= maxReuters) break;
-  }
-
-  const regionalTarget = Math.max(0, maxTotal - reutersSelected.length);
-  const regionalSelected: CommunityEvent[] = [];
-  const seenPortals = new Set<string>();
-
-  // Multi-pass selection for regional stories:
-  // 1) Distinct portal + unseen category (max 1 per category)
-  // 2) Distinct portal + balanced category (max 2 per category)
-  // 3) Distinct portal (any category)
-  // 4) Any remaining regional non-duplicate, preferring underrepresented categories
   const regionalPasses: Array<{ requireNewPortal: boolean; maxPerCategory: number }> = [
     { requireNewPortal: true, maxPerCategory: 1 },
     { requireNewPortal: true, maxPerCategory: 2 },
@@ -177,31 +168,62 @@ export function curateDailyNewsMix(
     { requireNewPortal: false, maxPerCategory: Infinity },
   ];
 
-  for (const pass of regionalPasses) {
-    if (regionalSelected.length >= regionalTarget) break;
-    for (const item of regionalAll) {
-      if (regionalSelected.length >= regionalTarget) break;
-      if (isDuplicateInMix(item)) continue;
+  const totalSelected = () => regionalSelected.length + reutersSelected.length;
 
-      const portalId = extractPortalId(item);
-      if (pass.requireNewPortal && portalId && seenPortals.has(portalId)) continue;
+  for (const bucket of dayBuckets) {
+    if (totalSelected() >= maxTotal) break;
 
-      const cat = getCategoryKey(item);
-      if ((categoryCounts.get(cat) || 0) >= pass.maxPerCategory) continue;
+    const bucketRegional: CommunityEvent[] = [];
+    const bucketReuters: CommunityEvent[] = [];
 
-      if (portalId) seenPortals.add(portalId);
-      regionalSelected.push(item);
-      recordPick(item);
+    for (const article of bucket) {
+      if (isReutersArticle(article)) {
+        bucketReuters.push(article);
+      } else {
+        bucketRegional.push(article);
+      }
     }
-  }
 
-  // Fallback: if total is still below maxTotal, top up from remaining unique Reuters stories
-  if (regionalSelected.length + reutersSelected.length < maxTotal) {
-    for (const item of reutersAll) {
-      if (regionalSelected.length + reutersSelected.length >= maxTotal) break;
-      if (isDuplicateInMix(item)) continue;
-      reutersSelected.push(item);
-      recordPick(item);
+    // 1) Pick up to `maxReuters` unique international stories from this day, preferring distinct categories
+    for (const maxPerCat of [1, 2, Infinity]) {
+      if (reutersSelected.length >= maxReuters || totalSelected() >= maxTotal) break;
+      for (const item of bucketReuters) {
+        if (reutersSelected.length >= maxReuters || totalSelected() >= maxTotal) break;
+        if (isDuplicateInMix(item)) continue;
+        const cat = getCategoryKey(item);
+        if ((categoryCounts.get(cat) || 0) >= maxPerCat) continue;
+        reutersSelected.push(item);
+        recordPick(item);
+      }
+    }
+
+    // 2) Fill remaining slots from this day's regional stories, diversifying portals & categories
+    for (const pass of regionalPasses) {
+      if (totalSelected() >= maxTotal) break;
+      for (const item of bucketRegional) {
+        if (totalSelected() >= maxTotal) break;
+        if (isDuplicateInMix(item)) continue;
+
+        const portalId = extractPortalId(item);
+        if (pass.requireNewPortal && portalId && seenPortals.has(portalId)) continue;
+
+        const cat = getCategoryKey(item);
+        if ((categoryCounts.get(cat) || 0) >= pass.maxPerCategory) continue;
+
+        if (portalId) seenPortals.add(portalId);
+        regionalSelected.push(item);
+        recordPick(item);
+      }
+    }
+
+    // 3) If this day still has unused Reuters stories and slots remain, prefer today's stories over older days
+    if (totalSelected() < maxTotal) {
+      for (const item of bucketReuters) {
+        if (totalSelected() >= maxTotal) break;
+        if (isDuplicateInMix(item)) continue;
+        reutersSelected.push(item);
+        recordPick(item);
+      }
     }
   }
 

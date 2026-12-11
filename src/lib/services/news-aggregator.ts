@@ -663,7 +663,8 @@ export async function syncDailyRegionalNews(force = false): Promise<{
   let importedCount = 0;
 
   // 1. Get recent records from DB to avoid inserting exact duplicates
-  const today = new Date().toISOString().split('T')[0];
+  const now = new Date();
+  const today = now.toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
   const { data: existingRows } = await supabase
     .from('community_events')
     .select('title, image_url, full_story, date, created_at')
@@ -769,6 +770,7 @@ export async function syncDailyRegionalNews(force = false): Promise<{
       }
 
       const formattedDate = new Date().toLocaleDateString('es-AR', {
+        timeZone: 'America/Argentina/Buenos_Aires',
         day: 'numeric',
         month: 'long',
         year: 'numeric',
