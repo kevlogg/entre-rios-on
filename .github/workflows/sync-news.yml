@@ -1,10 +1,9 @@
 name: ON MAS Sync Regional News
 
+# Scheduled automatically via Google Cloud Scheduler (`onmas-sync-news` in onmas-portal-prod).
+# Kept with workflow_dispatch only for manual runs from GitHub Actions.
 on:
   workflow_dispatch:
-  schedule:
-    # 11:00 UTC (08:00 ART), replacing Vercel cron
-    - cron: '0 11 * * *'
 
 jobs:
   sync-news:

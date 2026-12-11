@@ -1,5 +1,7 @@
 name: ON MAS Instagram Auto-Publish
 
+# Scheduled automatically via Google Cloud Scheduler (`onmas-instagram-publish` in onmas-portal-prod).
+# Kept with workflow_dispatch only for manual runs from GitHub Actions.
 on:
   workflow_dispatch:
     inputs:
@@ -11,18 +13,6 @@ on:
         options:
           - publish
           - refresh-token
-  schedule:
-    # 10 disparos diarios escalonados (UTC; Argentina es UTC-3 -> 08:30 a 21:00 ART)
-    - cron: '30 11 * * *' # 08:30 ART
-    - cron: '45 12 * * *' # 09:45 ART
-    - cron: '0 14 * * *'  # 11:00 ART
-    - cron: '15 15 * * *' # 12:15 ART
-    - cron: '30 16 * * *' # 13:30 ART
-    - cron: '0 18 * * *'  # 15:00 ART
-    - cron: '30 19 * * *' # 16:30 ART
-    - cron: '0 21 * * *'  # 18:00 ART
-    - cron: '30 22 * * *' # 19:30 ART
-    - cron: '0 0 * * *'   # 21:00 ART
 
 jobs:
   publish-instagram:

@@ -682,7 +682,17 @@ export async function syncDailyRegionalNews(force = false): Promise<{
   const existingUrls = new Set<string>();
   const usedImageHashes = new Set<string>(KNOWN_PLACEHOLDER_IMAGE_HASHES);
   const syncedPortalsToday = new Set<string>();
+  let regionalSyncedToday = 0;
   let reutersSyncedToday = 0;
+
+  const toArgentinaDate = (iso?: string | null) => {
+    if (!iso) return '';
+    try {
+      return new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
+    } catch {
+      return '';
+    }
+  };
 
   (existingRows || []).forEach((r: any) => {
     if (r.full_story) {
@@ -693,11 +703,12 @@ export async function syncDailyRegionalNews(force = false): Promise<{
         if (normUrl && !normUrl.endsWith('/#') && !normUrl.endsWith('#') && normUrl !== 'none') {
           existingUrls.add(normUrl);
         }
-        const isToday = r.date === today || (r.created_at && r.created_at.startsWith(today));
+        const isToday = r.date === today || (!r.date && toArgentinaDate(r.created_at) === today);
         if (isToday) {
           if (portalId === 'reuters') {
             reutersSyncedToday++;
           } else if (portalId) {
+            regionalSyncedToday++;
             syncedPortalsToday.add(portalId);
           }
         }
@@ -732,6 +743,42 @@ export async function syncDailyRegionalNews(force = false): Promise<{
     }
     if (imageUrl && !imageUrl.startsWith('/images/')) {
       existingImages.add(imageUrl);
+    }
+  };
+
+  // In-batch queue dedup sets strictly for Phase A & Phase B (never pollute existing* before DB insert)
+  const queuedTitles = new Set<string>();
+  const queuedUrls = new Set<string>();
+  const queuedImages = new Set<string>();
+
+  const isDuplicateInQueue = (scraped: { originalTitle: string; articleUrl: string; imageUrl?: string }) => {
+    if (isStoryDuplicate(scraped)) return true;
+    const cleanUrl = (scraped.articleUrl || '').toLowerCase().trim();
+    if (cleanUrl && !cleanUrl.endsWith('/#') && !cleanUrl.endsWith('#') && queuedUrls.has(cleanUrl)) {
+      return true;
+    }
+    if (scraped.imageUrl && queuedImages.has(scraped.imageUrl)) {
+      return true;
+    }
+    const cleanTitle = (scraped.originalTitle || '').toLowerCase().trim();
+    if (cleanTitle) {
+      if (queuedTitles.has(cleanTitle)) return true;
+      for (const qTitle of queuedTitles) {
+        if (areTitlesSimilar(qTitle, cleanTitle)) return true;
+      }
+    }
+    return false;
+  };
+
+  const registerQueuedStory = (title: string, url?: string, imageUrl?: string) => {
+    const cleanTitle = (title || '').toLowerCase().trim();
+    if (cleanTitle) queuedTitles.add(cleanTitle);
+    const cleanUrl = (url || '').toLowerCase().trim();
+    if (cleanUrl && !cleanUrl.endsWith('/#') && !cleanUrl.endsWith('#')) {
+      queuedUrls.add(cleanUrl);
+    }
+    if (imageUrl && !imageUrl.startsWith('/images/')) {
+      queuedImages.add(imageUrl);
     }
   };
 
@@ -818,8 +865,7 @@ export async function syncDailyRegionalNews(force = false): Promise<{
   };
 
   // Phase A: Scrape pending Regional Portals in parallel (target REGIONAL_DAILY_LIMIT = 8 unique stories)
-  const regionalSyncedCount = syncedPortalsToday.size;
-  const regionalNeeded = force ? REGIONAL_DAILY_LIMIT : Math.max(0, REGIONAL_DAILY_LIMIT - regionalSyncedCount);
+  const regionalNeeded = force ? REGIONAL_DAILY_LIMIT : Math.max(0, REGIONAL_DAILY_LIMIT - regionalSyncedToday);
   const regionalScraped: RawScrapedStory[] = [];
   const regionalCandidatePools: Array<{ portal: RegionalPortalSource; candidates: PortalCandidate[] }> = [];
 
@@ -877,13 +923,13 @@ export async function syncDailyRegionalNews(force = false): Promise<{
       const picked = pool.candidates.find((c) => {
         const cleanLink = c.link.toLowerCase().trim();
         if (usedCandidateLinks.has(cleanLink)) return false;
-        return !isStoryDuplicate({ originalTitle: c.title, articleUrl: c.link, imageUrl: c.imageUrl });
+        return !isDuplicateInQueue({ originalTitle: c.title, articleUrl: c.link, imageUrl: c.imageUrl });
       });
       if (picked) {
         usedCandidateLinks.add(picked.link.toLowerCase().trim());
         const enriched = await enrichPortalCandidate(pool.portal, picked);
-        if (!isStoryDuplicate(enriched)) {
-          registerSeenStory(enriched.originalTitle, enriched.articleUrl, enriched.imageUrl);
+        if (!isDuplicateInQueue(enriched)) {
+          registerQueuedStory(enriched.originalTitle, enriched.articleUrl, enriched.imageUrl);
           regionalScraped.push(enriched);
         }
       }
@@ -897,13 +943,13 @@ export async function syncDailyRegionalNews(force = false): Promise<{
           if (regionalScraped.length >= regionalNeeded) break;
           const cleanLink = candidate.link.toLowerCase().trim();
           if (usedCandidateLinks.has(cleanLink)) continue;
-          if (isStoryDuplicate({ originalTitle: candidate.title, articleUrl: candidate.link, imageUrl: candidate.imageUrl })) {
+          if (isDuplicateInQueue({ originalTitle: candidate.title, articleUrl: candidate.link, imageUrl: candidate.imageUrl })) {
             continue;
           }
           usedCandidateLinks.add(cleanLink);
           const enriched = await enrichPortalCandidate(pool.portal, candidate);
-          if (!isStoryDuplicate(enriched)) {
-            registerSeenStory(enriched.originalTitle, enriched.articleUrl, enriched.imageUrl);
+          if (!isDuplicateInQueue(enriched)) {
+            registerQueuedStory(enriched.originalTitle, enriched.articleUrl, enriched.imageUrl);
             regionalScraped.push(enriched);
           }
         }
@@ -919,8 +965,8 @@ export async function syncDailyRegionalNews(force = false): Promise<{
       const pool = await scrapeReutersTopStories(8);
       for (const item of pool) {
         if (reutersScraped.length >= reutersNeeded) break;
-        if (isStoryDuplicate(item)) continue;
-        registerSeenStory(item.originalTitle, item.articleUrl, item.imageUrl);
+        if (isDuplicateInQueue(item)) continue;
+        registerQueuedStory(item.originalTitle, item.articleUrl, item.imageUrl);
         reutersScraped.push(item);
       }
     } else {
