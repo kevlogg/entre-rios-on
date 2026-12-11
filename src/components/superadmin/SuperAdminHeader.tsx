@@ -4,8 +4,13 @@ import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Crown, ExternalLink, LogOut, ShieldCheck, Sparkles } from 'lucide-react';
+import { Crown, ExternalLink, LogOut, ShieldCheck, Sparkles, Store } from 'lucide-react';
 import { logoutSuperAdmin, getSuperAdminSession, SuperAdminUser } from '@/lib/security/superadmin-auth';
+
+const COMMERCIAL_BASE_URL = (
+  process.env.NEXT_PUBLIC_COMMERCIAL_URL ||
+  'https://onmas-comercial--onmas-portal-prod.us-central1.hosted.app'
+).replace(/\/+$/, '');
 
 export function SuperAdminHeader() {
   const router = useRouter();
@@ -27,7 +32,7 @@ export function SuperAdminHeader() {
         <div className="max-w-[1720px] mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Sparkles className="w-3.5 h-3.5 text-cyan-300 animate-pulse" />
-            <span> Panel SuperAdmin Provincial • Control Central ON MÁS (Santa Fe & Entre Ríos) </span>
+            <span> Panel SuperAdmin Portal • Control ON MÁS Comunidad & Noticias (Santa Fe & Entre Ríos) </span>
           </div>
           <div className="hidden sm:flex items-center gap-3 text-[11px]">
             <span className="bg-amber-400/20 text-amber-200 border border-amber-300/30 font-extrabold px-2.5 py-0.5 rounded-full uppercase">
@@ -59,19 +64,31 @@ export function SuperAdminHeader() {
 
             <div className="hidden sm:flex items-center gap-2 bg-amber-50 border border-amber-200 px-3.5 py-1.5 rounded-2xl text-xs font-bold text-amber-900 shadow-2xs">
               <Crown className="w-4 h-4 text-amber-600 fill-current" />
-              <span className="font-black text-[#0047BA]">SuperAdmin Provincial</span>
+              <span className="font-black text-[#0047BA]">SuperAdmin Portal</span>
               <ShieldCheck className="w-4 h-4 text-[#00ADB5]" />
             </div>
           </div>
 
           {/* Quick Shortcuts & Live Portal Links */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <a
+              href={`${COMMERCIAL_BASE_URL}/superadmin`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="bg-indigo-50 hover:bg-indigo-100 text-[#0047BA] border border-blue-200 px-3.5 py-2.5 rounded-2xl text-xs font-extrabold flex items-center gap-1.5 transition-transform active:scale-95 shadow-2xs"
+            >
+              <Store className="w-3.5 h-3.5 text-[#0047BA]" />
+              <span className="hidden sm:inline">SuperAdmin Comercial</span>
+              <span className="sm:hidden">Comercial</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+
             <Link
               href="/"
               target="_blank"
               className="bg-gradient-to-r from-[#00ADB5] to-[#007C8A] hover:from-[#00E5E8] hover:to-[#00ADB5] text-white px-4 py-2.5 rounded-2xl text-xs font-extrabold flex items-center gap-1.5 transition-transform active:scale-95 shadow-sm"
             >
-              <span>Ver Portal ON MÁS</span>
+              <span>Ver Portal ON+</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </Link>
 

@@ -7,9 +7,10 @@ import { Download, Copy, Check, BarChart3, X, QrCode, RefreshCw, Smartphone, Mon
 
 interface QrGeneratorManagerProps {
   commerces?: Commerce[];
+  mode?: 'portal' | 'comercial';
 }
 
-export function QrGeneratorManager({ commerces = [] }: QrGeneratorManagerProps) {
+export function QrGeneratorManager({ commerces = [], mode = 'portal' }: QrGeneratorManagerProps) {
   const [selectedCommerceId, setSelectedCommerceId] = useState<string>('link');
   const [targetUrl, setTargetUrl] = useState<string>('https://onmasportal.com.ar/link');
   const [copied, setCopied] = useState(false);
@@ -70,8 +71,18 @@ export function QrGeneratorManager({ commerces = [] }: QrGeneratorManagerProps) 
       setTargetUrl(`${origin}/link`);
     } else if (commId === 'portal-home') {
       setTargetUrl(origin);
+    } else if (commId === 'novedades') {
+      setTargetUrl(`${origin}/novedades`);
+    } else if (commId === 'turismo') {
+      setTargetUrl(`${origin}/turismo`);
+    } else if (commId === 'sorteos') {
+      setTargetUrl(`${origin}/sorteos`);
+    } else if (commId === 'empleos') {
+      setTargetUrl(`${origin}/empleos`);
     } else if (commId === 'catalog') {
       setTargetUrl(`${origin}/catalogo`);
+    } else if (commId === 'comercios') {
+      setTargetUrl(`${origin}/comercios`);
     } else {
       const comm = commerces.find((c) => c.id === commId);
       if (comm) {
@@ -89,7 +100,7 @@ export function QrGeneratorManager({ commerces = [] }: QrGeneratorManagerProps) 
       const image = canvas.toDataURL('image/png');
       const link = document.createElement('a');
       link.href = image;
-      link.download = `qr-onmas-1024px.png`;
+      link.download = mode === 'portal' ? `qr-onmas-portal-1024px.png` : `qr-onmas-comercial-1024px.png`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -137,23 +148,38 @@ export function QrGeneratorManager({ commerces = [] }: QrGeneratorManagerProps) 
             onChange={handleSelectCommerce}
             className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-4 py-3 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-[#00ADB5] focus:bg-white transition-all cursor-pointer"
           >
-            <option value="link">🔗 Página Bio / Linktree (/link)</option>
-            <option value="portal-home">🌐 Portal General (https://onmasportal.com.ar)</option>
-            <option value="catalog">🛍️ Catálogo General (https://onmasportal.com.ar/catalogo)</option>
-            <option value="">-- Ingresar URL Personalizada --</option>
-            {commerces.length > 0 && (
-              <optgroup label="Comercios Registrados">
-                {commerces.map((c) => {
-                  const commUrl = typeof window !== 'undefined'
-                    ? `${window.location.origin}/comercio/${c.slug}`
-                    : `https://onmasportal.com.ar/comercio/${c.slug}`;
-                  return (
-                    <option key={c.id} value={c.id}>
-                      🏪 {c.name} ({commUrl})
-                    </option>
-                  );
-                })}
-              </optgroup>
+            {mode === 'portal' ? (
+              <>
+                <option value="link">🔗 Página Bio / Linktree (/link)</option>
+                <option value="portal-home">🌐 Portada ON+ Portal (/)</option>
+                <option value="novedades">📰 Noticias y Novedades (/novedades)</option>
+                <option value="turismo">🧭 Turismo &amp; Termas (/turismo)</option>
+                <option value="sorteos">🎁 Sorteos del Mes (/sorteos)</option>
+                <option value="empleos">💼 Bolsa de Empleo (/empleos)</option>
+                <option value="">-- Ingresar URL Personalizada --</option>
+              </>
+            ) : (
+              <>
+                <option value="link">🔗 Página Bio / Linktree (/link)</option>
+                <option value="portal-home">🛍️ Portada ON+ Comercial (/)</option>
+                <option value="catalog">📦 Catálogo General (/catalogo)</option>
+                <option value="comercios">🏪 Directorio de Comercios (/comercios)</option>
+                <option value="">-- Ingresar URL Personalizada --</option>
+                {commerces.length > 0 && (
+                  <optgroup label="Comercios Registrados">
+                    {commerces.map((c) => {
+                      const commUrl = typeof window !== 'undefined'
+                        ? `${window.location.origin}/comercio/${c.slug}`
+                        : `https://onmasportal.com.ar/comercio/${c.slug}`;
+                      return (
+                        <option key={c.id} value={c.id}>
+                          🏪 {c.name} ({commUrl})
+                        </option>
+                      );
+                    })}
+                  </optgroup>
+                )}
+              </>
             )}
           </select>
 

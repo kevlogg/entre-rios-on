@@ -124,11 +124,11 @@ export default function SuperAdminLoginPage() {
 
           <div className="inline-flex items-center gap-2 bg-gradient-to-r from-[#002878] via-[#0047BA] to-[#00ADB5] px-3.5 py-1.5 rounded-full text-xs font-black text-white shadow-sm">
             <Crown className="w-4 h-4 text-amber-300 fill-amber-300 animate-pulse" />
-            <span>Panel SuperAdmin Provincial</span>
+            <span>Panel SuperAdmin • Portal ON+</span>
           </div>
 
           <p className="text-xs text-slate-500 font-medium leading-relaxed">
-            Ingrese sus credenciales de administración general para acceder al panel de control provincial de ON MÁS.
+            Ingrese sus credenciales de administración para gestionar noticias, turismo, sorteos y comunidad en ON MÁS Portal.
           </p>
         </div>
 

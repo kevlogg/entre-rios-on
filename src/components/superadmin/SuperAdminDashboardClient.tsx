@@ -2,54 +2,69 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Commerce, CommunityEvent, City } from '@/types';
+import { Commerce, CommunityEvent } from '@/types';
 import { isSuperAdminAuthenticated, grantSuperAdminAccess, ALLOWED_SUPERADMIN_EMAILS } from '@/lib/security/superadmin-auth';
 import { createClient } from '@/lib/supabase/client';
-import { CommerceApprovalTable } from '@/components/superadmin/CommerceApprovalTable';
 import { NewsManager } from '@/components/superadmin/NewsManager';
 import { RafflesManager } from '@/components/superadmin/RafflesManager';
-import { GeoCustomizerManager } from '@/components/superadmin/GeoCustomizerManager';
-import { CashPaymentsManager } from '@/components/superadmin/CashPaymentsManager';
 import { JobsManager } from '@/components/superadmin/JobsManager';
 import { TourismManager } from '@/components/superadmin/TourismManager';
-import { WebRequestsManager } from '@/components/superadmin/WebRequestsManager';
 import { KevDevPlanManager } from '@/components/superadmin/KevDevPlanManager';
 import { QrGeneratorManager } from '@/components/superadmin/QrGeneratorManager';
-import { PlansManager } from '@/components/superadmin/PlansManager';
-import { 
-  Store, 
-  MapPin, 
-  Gift, 
-  Briefcase, 
-  Newspaper, 
-  Compass, 
-  Globe, 
+import {
+  Store,
+  Gift,
+  Briefcase,
+  Newspaper,
+  Compass,
   Crown,
-  CreditCard,
-  Sparkles,
-  ShieldCheck,
   Code2,
   QrCode,
-  DollarSign,
   AlertTriangle,
-  ArrowRight
+  ArrowRight,
+  ExternalLink
 } from 'lucide-react';
+
+type PortalTabId =
+  | 'news'
+  | 'tourism'
+  | 'raffles'
+  | 'jobs'
+  | 'qr-generator'
+  | 'plan-kevdev';
+
+const COMMERCIAL_BASE_URL = (
+  process.env.NEXT_PUBLIC_COMMERCIAL_URL ||
+  'https://onmas-comercial--onmas-portal-prod.us-central1.hosted.app'
+).replace(/\/+$/, '');
+
+const COMMERCIAL_ONLY_TABS = new Set([
+  'geo-customizer',
+  'provincias',
+  'banners',
+  'commerces',
+  'comercios',
+  'cash-payments',
+  'pagos',
+  'efectivo',
+  'subscription-plans',
+  'planes',
+  'web-requests',
+  'web',
+  'mi-sitio-web',
+]);
 
 interface SuperAdminDashboardClientProps {
   initialCommerces: Commerce[];
   initialEvents: CommunityEvent[];
-  initialCities: City[];
 }
 
 export function SuperAdminDashboardClient({
   initialCommerces,
   initialEvents,
-  initialCities,
 }: SuperAdminDashboardClientProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<
-    'geo-customizer' | 'commerces' | 'tourism' | 'cash-payments' | 'subscription-plans' | 'raffles' | 'jobs' | 'news' | 'web-requests' | 'qr-generator' | 'plan-kevdev'
-  >('geo-customizer');
+  const [activeTab, setActiveTab] = useState<PortalTabId>('news');
   const [isAuthChecked, setIsAuthChecked] = useState(false);
   const [hasPaymentDebt, setHasPaymentDebt] = useState(false);
   const [pendingPayment, setPendingPayment] = useState<{
@@ -59,24 +74,6 @@ export function SuperAdminDashboardClient({
     amount: string;
     dueDate: string;
   } | null>(null);
-  const [pendingCashCount, setPendingCashCount] = useState<number>(0);
-
-  const loadPendingCashPayments = async () => {
-    try {
-      const { getCashPaymentsAction } = await import('@/server/actions/superadmin');
-      const res = await getCashPaymentsAction();
-      if (res.success && Array.isArray(res.data)) {
-        const pending = res.data.filter((p) => {
-          const isNotKevin = !(p.ownerName || '').toLowerCase().includes('kevin') && !(p.commerceName || '').toLowerCase().includes('kevin');
-          const st = (p.status || 'PENDING').trim().toUpperCase();
-          return isNotKevin && (st === 'PENDING' || st === 'PENDIENTE' || st === 'PENDING_APPROVAL');
-        });
-        setPendingCashCount(pending.length);
-      }
-    } catch (e) {
-      console.warn('Error checking pending cash payments in dashboard:', e);
-    }
-  };
 
   const checkDebtFromPayments = (paymentsList: any[]) => {
     if (!Array.isArray(paymentsList)) return;
@@ -107,46 +104,46 @@ export function SuperAdminDashboardClient({
       }
     }
     loadKevDevPayments();
-    loadPendingCashPayments();
   }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      const tabParam = params.get('tab');
-      if (tabParam) {
-        if (tabParam === 'planes' || tabParam === 'subscription-plans') {
-          setActiveTab('subscription-plans');
-        } else if (tabParam === 'provincias' || tabParam === 'banners') {
-          setActiveTab('geo-customizer');
-        } else if (tabParam === 'efectivo' || tabParam === 'pagos') {
-          setActiveTab('cash-payments');
-        } else if (
-          [
-            'geo-customizer',
-            'commerces',
-            'tourism',
-            'cash-payments',
-            'subscription-plans',
-            'raffles',
-            'jobs',
-            'news',
-            'web-requests',
-            'qr-generator',
-            'plan-kevdev',
-          ].includes(tabParam)
-        ) {
-          setActiveTab(tabParam as any);
-        }
+      const tabParam = (params.get('tab') || '').trim().toLowerCase();
+      if (!tabParam) return;
+
+      if (COMMERCIAL_ONLY_TABS.has(tabParam)) {
+        window.location.href = `${COMMERCIAL_BASE_URL}/superadmin${window.location.search}`;
+        return;
+      }
+
+      const portalAliasMap: Record<string, PortalTabId> = {
+        news: 'news',
+        noticias: 'news',
+        novedades: 'news',
+        comunidad: 'news',
+        tourism: 'tourism',
+        turismo: 'tourism',
+        raffles: 'raffles',
+        sorteos: 'raffles',
+        jobs: 'jobs',
+        empleos: 'jobs',
+        'qr-generator': 'qr-generator',
+        qr: 'qr-generator',
+        'plan-kevdev': 'plan-kevdev',
+        kevdev: 'plan-kevdev',
+      };
+
+      if (portalAliasMap[tabParam]) {
+        setActiveTab(portalAliasMap[tabParam]);
       }
     }
   }, []);
 
-  const handleTabChange = (tabId: any) => {
+  const handleTabChange = (tabId: PortalTabId) => {
     setActiveTab(tabId);
     if (typeof window !== 'undefined') {
-      const urlTab = tabId === 'subscription-plans' ? 'planes' : tabId;
-      window.history.pushState({}, '', `/superadmin?tab=${urlTab}`);
+      window.history.pushState({}, '', `/superadmin?tab=${tabId}`);
     }
   };
 
@@ -185,38 +182,25 @@ export function SuperAdminDashboardClient({
   }
 
   interface TabDef {
-    id: 'geo-customizer' | 'commerces' | 'tourism' | 'cash-payments' | 'subscription-plans' | 'raffles' | 'jobs' | 'news' | 'web-requests' | 'qr-generator' | 'plan-kevdev';
+    id: PortalTabId;
     label: string;
     icon: React.ElementType;
     badge?: string;
     badgeClass?: string;
-    hasRedDot?: boolean;
   }
 
   const tabs: TabDef[] = [
-    { id: 'geo-customizer', label: 'Provincias y banners', icon: MapPin },
-    { id: 'commerces', label: 'Comercios', icon: Store, badge: `${initialCommerces.length}` },
+    { id: 'news', label: 'Novedades & IG', icon: Newspaper, badge: `${initialEvents.length}` },
     { id: 'tourism', label: 'Turismo', icon: Compass },
-    { 
-      id: 'cash-payments', 
-      label: 'Pagos en efectivo', 
-      icon: CreditCard, 
-      badge: pendingCashCount > 0 ? `${pendingCashCount} por aprobar` : undefined,
-      badgeClass: pendingCashCount > 0 ? 'bg-rose-500 text-white font-black animate-pulse shadow-xs' : undefined,
-      hasRedDot: pendingCashCount > 0,
-    },
-    { id: 'subscription-plans', label: 'Planes', icon: DollarSign, badge: 'Valores' },
     { id: 'raffles', label: 'Sorteos', icon: Gift },
     { id: 'jobs', label: 'Empleos', icon: Briefcase },
-    { id: 'news', label: 'Novedades', icon: Newspaper },
-    { id: 'web-requests', label: 'Mi sitio web', icon: Globe, badge: 'Nuevos' },
     { id: 'qr-generator', label: 'Generador QR', icon: QrCode, badge: 'HD' },
-    { 
-      id: 'plan-kevdev', 
-      label: 'Plan KevDev', 
-      icon: Code2, 
+    {
+      id: 'plan-kevdev',
+      label: 'Plan KevDev',
+      icon: Code2,
       badge: hasPaymentDebt ? '¡Pago Pendiente!' : 'Tramo 1',
-      badgeClass: hasPaymentDebt ? 'bg-red-500 text-white animate-pulse font-black' : undefined
+      badgeClass: hasPaymentDebt ? 'bg-red-500 text-white animate-pulse font-black' : undefined,
     },
   ];
 
@@ -228,24 +212,24 @@ export function SuperAdminDashboardClient({
           <div className="space-y-3 max-w-2xl">
             <div className="inline-flex items-center gap-2 bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black px-3.5 py-1 rounded-full uppercase tracking-wider">
               <Crown className="w-4 h-4 text-amber-400 fill-current" />
-              <span>Panel General SuperAdmin • ON MÁS</span>
+              <span>Panel SuperAdmin • ON+ Portal & Comunidad</span>
             </div>
 
             <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight">
-              Administración del Portal Regional
+              Administración del Portal & Comunidad
             </h1>
 
             <p className="text-sm sm:text-base text-slate-100 font-medium leading-relaxed">
-              Gestioná comercios reales, pagos en efectivo, valores de planes, imágenes por provincia, banners publicitarios, sorteos, ofertas laborales, noticias y sitios web solicitados.
+              Gestioná las noticias diarias y autopublicación en Instagram, guía de turismo del Litoral, sorteos mensuales, bolsa de empleo, códigos QR del portal y abono técnico.
             </p>
           </div>
 
           <div className="bg-white/10 backdrop-blur-md rounded-2xl p-5 border border-white/20 space-y-2 text-center shrink-0 min-w-[200px]">
             <span className="text-[10px] font-black uppercase tracking-wider text-amber-300 block">
-              Red Comercial Real
+              Portal de Noticias
             </span>
-            <p className="text-3xl font-black text-white">{initialCommerces.length}</p>
-            <p className="text-xs text-slate-200 font-bold">Comercios Registrados</p>
+            <p className="text-3xl font-black text-white">{initialEvents.length}</p>
+            <p className="text-xs text-slate-200 font-bold">Notas Publicadas</p>
           </div>
         </div>
 
@@ -258,7 +242,7 @@ export function SuperAdminDashboardClient({
               </div>
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[10px] font-black uppercase tracking-wider bg-white text-red-700 px-2.5 py-0.5 rounded-full shadow-xs font-black">
+                  <span className="text-[10px] font-black uppercase tracking-wider bg-white text-red-700 px-2.5 py-0.5 rounded-full shadow-xs">
                     ¡AVISO DE PAGO PENDIENTE!
                   </span>
                   <span className="text-xs font-bold text-amber-200">
@@ -298,10 +282,10 @@ export function SuperAdminDashboardClient({
         <aside className="lg:col-span-3 xl:col-span-3 2xl:col-span-2 bg-white rounded-3xl p-4 border border-slate-200 shadow-sm space-y-3 sticky top-24">
           <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between">
             <span className="text-xs font-black uppercase tracking-wider text-slate-400">
-              Menú Principal
+              Menú Portal
             </span>
             <span className="text-[10px] bg-cyan-100 text-[#0047BA] font-extrabold px-2 py-0.5 rounded-full">
-              11 Módulos
+              {tabs.length} Módulos
             </span>
           </div>
 
@@ -320,15 +304,7 @@ export function SuperAdminDashboardClient({
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    <div className="relative flex items-center justify-center">
-                      <IconComp className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-300' : 'text-[#00ADB5]'}`} />
-                      {tab.hasRedDot && (
-                        <span className="absolute -top-1.5 -right-1.5 flex h-2.5 w-2.5">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-600 ring-2 ring-white"></span>
-                        </span>
-                      )}
-                    </div>
+                    <IconComp className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-300' : 'text-[#00ADB5]'}`} />
                     <span className="truncate">{tab.label}</span>
                   </div>
                   {tab.badge && (
@@ -346,28 +322,31 @@ export function SuperAdminDashboardClient({
               );
             })}
           </nav>
+
+          <div className="pt-3 border-t border-slate-100">
+            <a
+              href={`${COMMERCIAL_BASE_URL}/superadmin`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full flex items-center justify-between px-4 py-3 rounded-2xl text-xs font-extrabold text-[#0047BA] bg-indigo-50/70 hover:bg-indigo-100 transition-colors"
+            >
+              <span className="flex items-center gap-2.5 truncate">
+                <Store className="w-4 h-4 shrink-0 text-[#0047BA]" />
+                <span className="truncate">SuperAdmin Comercial</span>
+              </span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+            </a>
+          </div>
         </aside>
 
         {/* Tab Content Panel */}
         <main className="lg:col-span-9 xl:col-span-9 2xl:col-span-10 space-y-6">
-          {activeTab === 'commerces' && (
-            <CommerceApprovalTable commerces={initialCommerces} />
+          {activeTab === 'news' && (
+            <NewsManager events={initialEvents} />
           )}
 
-          {activeTab === 'cash-payments' && (
-            <CashPaymentsManager onPaymentsUpdated={loadPendingCashPayments} />
-          )}
-
-          {activeTab === 'subscription-plans' && (
-            <PlansManager />
-          )}
-
-          {activeTab === 'qr-generator' && (
-            <QrGeneratorManager commerces={initialCommerces} />
-          )}
-
-          {activeTab === 'geo-customizer' && (
-            <GeoCustomizerManager initialCities={initialCities} />
+          {activeTab === 'tourism' && (
+            <TourismManager commerces={initialCommerces} />
           )}
 
           {activeTab === 'raffles' && (
@@ -378,16 +357,8 @@ export function SuperAdminDashboardClient({
             <JobsManager />
           )}
 
-          {activeTab === 'news' && (
-            <NewsManager events={initialEvents} />
-          )}
-
-          {activeTab === 'tourism' && (
-            <TourismManager commerces={initialCommerces} />
-          )}
-
-          {activeTab === 'web-requests' && (
-            <WebRequestsManager />
+          {activeTab === 'qr-generator' && (
+            <QrGeneratorManager mode="portal" />
           )}
 
           {activeTab === 'plan-kevdev' && (
