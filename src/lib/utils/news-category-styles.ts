@@ -7,6 +7,41 @@ interface CategoryStylePair {
 
 const CATEGORY_STYLE_RULES: Array<{ test: (norm: string) => boolean; styles: CategoryStylePair }> = [
   {
+    test: (norm) => norm.includes('policial') || norm.includes('seguridad'),
+    styles: {
+      solid: 'bg-rose-600 text-white',
+      soft: 'bg-rose-100 text-rose-800',
+    },
+  },
+  {
+    test: (norm) => norm.includes('polít') || norm.includes('polit'),
+    styles: {
+      solid: 'bg-sky-700 text-white',
+      soft: 'bg-sky-100 text-sky-800',
+    },
+  },
+  {
+    test: (norm) => norm.includes('clima'),
+    styles: {
+      solid: 'bg-amber-500 text-white',
+      soft: 'bg-amber-100 text-amber-800',
+    },
+  },
+  {
+    test: (norm) => norm.includes('sociedad'),
+    styles: {
+      solid: 'bg-teal-600 text-white',
+      soft: 'bg-teal-100 text-teal-800',
+    },
+  },
+  {
+    test: (norm) => norm.includes('internacional'),
+    styles: {
+      solid: 'bg-indigo-600 text-white',
+      soft: 'bg-indigo-100 text-indigo-800',
+    },
+  },
+  {
     test: (norm) => norm.includes('deport'),
     styles: {
       solid: 'bg-emerald-600 text-white',
@@ -16,8 +51,8 @@ const CATEGORY_STYLE_RULES: Array<{ test: (norm: string) => boolean; styles: Cat
   {
     test: (norm) => norm.includes('gastro'),
     styles: {
-      solid: 'bg-amber-600 text-white',
-      soft: 'bg-amber-100 text-amber-800',
+      solid: 'bg-orange-600 text-white',
+      soft: 'bg-orange-100 text-orange-800',
     },
   },
   {
@@ -51,8 +86,8 @@ const CATEGORY_STYLE_RULES: Array<{ test: (norm: string) => boolean; styles: Cat
 ];
 
 const DEFAULT_CATEGORY_STYLE: CategoryStylePair = {
-  solid: 'bg-indigo-600 text-white',
-  soft: 'bg-indigo-100 text-indigo-800',
+  solid: 'bg-slate-700 text-white',
+  soft: 'bg-slate-100 text-slate-800',
 };
 
 /**

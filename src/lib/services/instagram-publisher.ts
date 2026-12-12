@@ -7,6 +7,7 @@ import {
   isGenericOrFallbackImageUrl,
   KNOWN_PLACEHOLDER_IMAGE_HASHES,
 } from '@/lib/services/news-aggregator';
+import { resolveEffectiveCategory } from '@/lib/utils/news-categories';
 import { curateDailyNewsMix, extractPortalId, isReutersArticle } from '@/lib/utils/news-mix';
 import { CommunityEvent } from '@/types';
 
@@ -91,7 +92,7 @@ function mapDbRowToCommunityEvent(row: any): CommunityEvent {
   return {
     id: row.id,
     title: row.title,
-    category: row.category,
+    category: resolveEffectiveCategory(row.category, row.full_story),
     date: row.date,
     formattedDate: row.formatted_date || row.date,
     location: row.location || row.city_name,
@@ -704,14 +705,29 @@ function buildFallbackCaption(article: CommunityEvent, isReuters: boolean): stri
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-zA-Z0-9]/g, '');
+  const catTag = (article.category || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]/g, '');
 
   const hashtags = isReuters
-    ? '#OnMasPortal #Noticias #Internacional #Reuters #Actualidad #Economia #Mundo'
-    : `#OnMasPortal #Noticias #Litoral #SantaFe #EntreRios ${cityTag ? `#${cityTag}` : ''} #Actualidad`
+    ? `#OnMasPortal #Noticias #Internacional #Reuters ${catTag ? `#${catTag}` : ''} #Actualidad #Mundo`
+        .replace(/\s+/g, ' ')
+        .trim()
+    : `#OnMasPortal #Noticias #Litoral #SantaFe #EntreRios ${cityTag ? `#${cityTag}` : ''} ${catTag ? `#${catTag}` : ''}`
         .replace(/\s+/g, ' ')
         .trim();
 
-  const headerEmoji = isReuters ? '🌎' : '📰';
+  const headerEmoji =
+    article.category === 'Policiales'
+      ? '🚨'
+      : article.category === 'Clima'
+        ? '🌦️'
+        : article.category === 'Deportes'
+          ? '⚽'
+          : isReuters
+            ? '🌎'
+            : '📰';
   const locLine = isReuters ? 'Internacional • Reuters' : `${article.cityName} • ${article.category}`;
 
   return [

@@ -6,6 +6,13 @@ import { createClient as createSupabaseJSClient } from '@supabase/supabase-js';
 import { uploadImageServerAction } from '@/server/actions/storage';
 import { PlanConfigItem, DEFAULT_SUBSCRIPTION_PLANS } from '@/lib/services/plans-config';
 import { KevDevTierConfig, DEFAULT_KEVDEV_TIER_CONFIG, KEVDEV_TRAMOS, getTramoById, KevDevTramo } from '@/lib/services/kevdev-tier';
+import {
+  embedCategoryInStory,
+  isCategoryCheckConstraintError,
+  normalizeNewsCategoryLabel,
+  resolveEffectiveCategory,
+  toLegacyDbCategory,
+} from '@/lib/utils/news-categories';
 
 export async function toggleCommerceVerificationAction(
   commerceId: string,
@@ -708,10 +715,12 @@ export async function createCommunityArticleAction(articleData: {
     const adminSupabase = getAdminClient();
     const client = adminSupabase || (await createClient());
     const status = articleData.isSuperAdmin ? 'APPROVED' : (articleData.status || 'PENDING');
+    const resolvedCategory = normalizeNewsCategoryLabel(articleData.category);
+    const storyWithCat = embedCategoryInStory(articleData.excerpt, resolvedCategory);
 
-    const { error } = await client.from('community_events').insert({
+    const insertPayload = {
       title: articleData.title,
-      category: articleData.category,
+      category: resolvedCategory,
       date: new Date().toISOString().split('T')[0],
       formatted_date: new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }),
       location: articleData.cityName,
@@ -720,14 +729,25 @@ export async function createCommunityArticleAction(articleData: {
       image_url: articleData.imageUrl || '/images/commerce-bodega.jpg',
       read_time_minutes: 4,
       excerpt: articleData.excerpt,
+      full_story: storyWithCat,
       is_featured: true,
       author_name: articleData.authorName || 'Vecino / Redacción ON MÁS',
       author_avatar_url: '/images/avatar-author.jpg',
       status: status,
-    });
+    };
+
+    let { error } = await client.from('community_events').insert(insertPayload);
+    if (isCategoryCheckConstraintError(error)) {
+      const retry = await client.from('community_events').insert({
+        ...insertPayload,
+        category: toLegacyDbCategory(resolvedCategory),
+      });
+      error = retry.error;
+    }
 
     if (error) {
       console.warn('Note on Supabase community article creation:', error.message);
+      return { success: false, message: `No se pudo guardar la nota: ${error.message}` };
     }
 
     revalidatePath('/novedades');
@@ -760,13 +780,22 @@ export async function updateCommunityArticleAction(
     const adminSupabase = getAdminClient();
     const client = adminSupabase || (await createClient());
 
+    const resolvedCategory = normalizeNewsCategoryLabel(articleData.category);
+
+    const { data: existingRow } = await client
+      .from('community_events')
+      .select('full_story')
+      .eq('id', articleId)
+      .maybeSingle();
+
     const updatePayload: Record<string, any> = {
       title: articleData.title,
-      category: articleData.category,
+      category: resolvedCategory,
       city_id: articleData.cityId,
       city_name: articleData.cityName,
       location: articleData.cityName,
       excerpt: articleData.excerpt,
+      full_story: embedCategoryInStory(existingRow?.full_story || articleData.excerpt, resolvedCategory),
     };
 
     if (articleData.authorName) {
@@ -776,10 +805,21 @@ export async function updateCommunityArticleAction(
       updatePayload.image_url = articleData.imageUrl;
     }
 
-    const { error } = await client
+    let { error } = await client
       .from('community_events')
       .update(updatePayload)
       .eq('id', articleId);
+
+    if (isCategoryCheckConstraintError(error)) {
+      const retry = await client
+        .from('community_events')
+        .update({
+          ...updatePayload,
+          category: toLegacyDbCategory(resolvedCategory),
+        })
+        .eq('id', articleId);
+      error = retry.error;
+    }
 
     if (error) {
       console.warn('Error actualizando nota en Supabase:', error.message);
@@ -870,7 +910,7 @@ export async function getAllCommunityArticlesAction(statusFilter?: string): Prom
     const mapped = (data || []).map((e: any) => ({
       id: e.id,
       title: e.title,
-      category: e.category,
+      category: resolveEffectiveCategory(e.category, e.full_story),
       date: e.date,
       formattedDate: e.formatted_date || e.date,
       location: e.location || e.city_name,

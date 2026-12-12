@@ -75,12 +75,18 @@ const NOTICIAS_NOVEDADES = [
 
 const NEWS_CATEGORY_FILTERS = [
   { id: 'all', label: 'Todas las Novedades' },
+  { id: 'policiales', label: 'Policiales' },
+  { id: 'politica', label: 'Política' },
+  { id: 'economia', label: 'Economía' },
+  { id: 'sociedad', label: 'Sociedad' },
+  { id: 'clima', label: 'Clima' },
   { id: 'cultura', label: 'Cultura' },
   { id: 'deportes', label: 'Deportes' },
   { id: 'turismo', label: 'Turismo' },
   { id: 'gastronomia', label: 'Gastronomía' },
   { id: 'emprendedores', label: 'Emprendedores' },
   { id: 'festival', label: 'Festival' },
+  { id: 'internacional', label: 'Internacional' },
 ];
 
 function normalizeCategoryFilter(value: string): string {
@@ -126,7 +132,7 @@ function NovedadesPageContent() {
 
   // Form States
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState('Cultura & Festivales');
+  const [category, setCategory] = useState('Cultura');
   const [cityId, setCityId] = useState('parana');
   const [excerpt, setExcerpt] = useState('');
   const [authorName, setAuthorName] = useState('');
@@ -272,7 +278,8 @@ function NovedadesPageContent() {
         const normCat = normalizeCategoryFilter(e.category);
         const normFilter = normalizeCategoryFilter(selectedCategory);
         if (normFilter === 'deportes') return normCat.includes('deport');
-        if (normFilter === 'emprendedores') return normCat.includes('emprend') || normCat.includes('econom');
+        if (normFilter === 'emprendedores') return normCat.includes('emprend');
+        if (normFilter === 'economia') return normCat.includes('econom');
         return normCat.includes(normFilter);
       });
 
@@ -511,12 +518,18 @@ function NovedadesPageContent() {
                       onChange={(e) => setCategory(e.target.value)}
                       className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800"
                     >
-                      <option value="Cultura & Festivales">Cultura & Festivales</option>
-                      <option value="Economía Regional">Economía Regional</option>
-                      <option value="Deporte & Salud">Deporte & Salud</option>
-                      <option value="Turismo & Gastronomía">Turismo & Gastronomía</option>
+                      <option value="Cultura">Cultura</option>
+                      <option value="Sociedad">Sociedad</option>
+                      <option value="Policiales">Policiales</option>
+                      <option value="Política">Política</option>
+                      <option value="Economía">Economía</option>
+                      <option value="Clima">Clima</option>
+                      <option value="Deportes">Deportes</option>
+                      <option value="Turismo">Turismo</option>
+                      <option value="Gastronomía">Gastronomía</option>
                       <option value="Emprendedores">Emprendedores</option>
-                      <option value="General">General</option>
+                      <option value="Festival">Festival</option>
+                      <option value="Actualidad">Actualidad</option>
                     </select>
                   </div>
 

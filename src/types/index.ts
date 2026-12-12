@@ -1,3 +1,5 @@
+import type { NewsCategory } from '@/lib/utils/news-categories';
+
 export interface Province {
   id: string;
   name: string;
@@ -108,7 +110,7 @@ export interface Product {
 export interface CommunityEvent {
   id: string;
   title: string;
-  category: 'Festival' | 'Gastronomía' | 'Cultura' | 'Deportes' | 'Turismo' | 'Emprendedores';
+  category: NewsCategory;
   date: string;
   formattedDate: string;
   location: string;

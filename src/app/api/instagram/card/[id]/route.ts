@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { renderInstagramNewsCard } from '@/lib/services/instagram-card';
+import { resolveEffectiveCategory } from '@/lib/utils/news-categories';
 import { isReutersArticle } from '@/lib/utils/news-mix';
 
 export const runtime = 'nodejs';
@@ -27,10 +28,12 @@ export async function GET(
       return NextResponse.json({ error: 'Noticia no encontrada' }, { status: 404 });
     }
 
+    const resolvedCategory = resolveEffectiveCategory(data.category, data.full_story);
+
     const isReuters = isReutersArticle({
       id: data.id,
       title: data.title,
-      category: data.category,
+      category: resolvedCategory,
       date: data.date,
       formattedDate: data.formatted_date || data.date,
       location: data.location || data.city_name,
@@ -50,7 +53,7 @@ export async function GET(
     const jpegBuffer = await renderInstagramNewsCard({
       title: data.title,
       excerpt: data.excerpt,
-      category: data.category,
+      category: resolvedCategory,
       cityName: data.city_name,
       formattedDate: data.formatted_date,
       date: data.date,

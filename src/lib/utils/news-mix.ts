@@ -151,7 +151,7 @@ export function curateDailyNewsMix(
     return selectedTitles.some((t) => areTitlesSimilar(t, item.title));
   };
 
-  const getCategoryKey = (item: CommunityEvent) => (item.category || 'Cultura').trim().toLowerCase();
+  const getCategoryKey = (item: CommunityEvent) => (item.category || 'Actualidad').trim().toLowerCase();
 
   const recordPick = (item: CommunityEvent) => {
     usedIds.add(item.id);

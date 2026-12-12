@@ -115,7 +115,7 @@ ALTER TABLE public.products ADD COLUMN IF NOT EXISTS views_count BIGINT DEFAULT 
 CREATE TABLE IF NOT EXISTS public.community_events (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   title TEXT NOT NULL,
-  category TEXT NOT NULL CHECK (category IN ('Festival', 'Gastronomía', 'Cultura', 'Deportes', 'Turismo', 'Emprendedores')),
+  category TEXT NOT NULL CHECK (category IN ('Festival', 'Gastronomía', 'Cultura', 'Deportes', 'Turismo', 'Emprendedores', 'Policiales', 'Política', 'Economía', 'Sociedad', 'Clima', 'Internacional', 'Actualidad')),
   date DATE NOT NULL,
   formatted_date TEXT NOT NULL,
   location TEXT NOT NULL,

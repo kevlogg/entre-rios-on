@@ -65,6 +65,7 @@ import {
   generateInstagramInviteLinkAction
 } from '@/server/actions/superadmin';
 import type { InstagramConnectionStatus } from '@/lib/services/instagram-publisher';
+import { ALL_NEWS_CATEGORIES, type NewsCategory } from '@/lib/utils/news-categories';
 import { uploadImageToSupabase } from '@/lib/supabase/storage';
 import { getUpcomingEvents } from '@/lib/dal/portal';
 
@@ -80,7 +81,7 @@ export function NewsManager({ events: initialEvents }: NewsManagerProps) {
 
   // Form State
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<'Festival' | 'Gastronomía' | 'Cultura' | 'Deportes' | 'Turismo' | 'Emprendedores'>('Turismo');
+  const [category, setCategory] = useState<NewsCategory>('Turismo');
   const [cityId, setCityId] = useState('gualeguaychu');
   const [excerpt, setExcerpt] = useState('');
   const [authorName, setAuthorName] = useState('Redacción ON MÁS');
@@ -1018,15 +1019,14 @@ export function NewsManager({ events: initialEvents }: NewsManagerProps) {
                   <label className="block text-xs font-bold text-slate-700 mb-1">Categoría</label>
                   <select
                     value={category}
-                    onChange={(e) => setCategory(e.target.value as any)}
+                    onChange={(e) => setCategory(e.target.value as NewsCategory)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800"
                   >
-                    <option value="Turismo">Turismo</option>
-                    <option value="Gastronomía">Gastronomía</option>
-                    <option value="Festival">Festival</option>
-                    <option value="Cultura">Cultura</option>
-                    <option value="Deportes">Deportes</option>
-                    <option value="Emprendedores">Emprendedores</option>
+                    {ALL_NEWS_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

@@ -2,6 +2,12 @@ import crypto from 'node:crypto';
 import * as cheerio from 'cheerio';
 import sharp from 'sharp';
 import { createAdminClient } from '@/lib/supabase/admin';
+import {
+  classifyNewsCategory,
+  embedCategoryInStory,
+  isCategoryCheckConstraintError,
+  toLegacyDbCategory,
+} from '@/lib/utils/news-categories';
 import { areTitlesSimilar, extractTitleKeywords, interleaveNewsLists } from '@/lib/utils/news-mix';
 
 export interface RegionalPortalSource {
@@ -351,18 +357,6 @@ async function enrichPortalCandidate(
   };
 }
 
-export type CommunityCategory = 'Festival' | 'Gastronomía' | 'Cultura' | 'Deportes' | 'Turismo' | 'Emprendedores';
-
-function sanitizeCategory(rawCategory: string): CommunityCategory {
-  const norm = (rawCategory || '').toLowerCase();
-  if (norm.includes('deport') || norm.includes('futbol') || norm.includes('fútbol') || norm.includes('liga') || norm.includes('club') || norm.includes('madelon') || norm.includes('dt') || norm.includes('cancha')) return 'Deportes';
-  if (norm.includes('gastro') || norm.includes('comida') || norm.includes('vino') || norm.includes('cerveza') || norm.includes('plato') || norm.includes('chef')) return 'Gastronomía';
-  if (norm.includes('festiv') || norm.includes('fiesta') || norm.includes('recital') || norm.includes('show') || norm.includes('concierto')) return 'Festival';
-  if (norm.includes('turis') || norm.includes('terma') || norm.includes('río') || norm.includes('rio') || norm.includes('clima') || norm.includes('inund') || norm.includes('crecida') || norm.includes('naturaleza') || norm.includes('viaje') || norm.includes('cascarudo') || norm.includes('fauna') || norm.includes('bichos')) return 'Turismo';
-  if (norm.includes('emprend') || norm.includes('econ') || norm.includes('comerc') || norm.includes('agro') || norm.includes('soja') || norm.includes('dolar') || norm.includes('gobierno') || norm.includes('polit') || norm.includes('paritaria') || norm.includes('docente') || norm.includes('pyme') || norm.includes('trabajo') || norm.includes('laboral') || norm.includes('petroleo') || norm.includes('vaca muerta')) return 'Emprendedores';
-  return 'Cultura';
-}
-
 /**
  * Rewrites news story using Gemini Flash API
  */
@@ -382,7 +376,7 @@ REGLAS ESTRICTAS:
 3. Generá un título nuevo propio, periodísticamente claro, verídico y de alto impacto en español.
 4. Redactá un copete/resumen de 2 líneas informativas.
 5. Redactá el cuerpo de la nota en 3 o 4 párrafos bien desarrollados, fluidos y de excelente calidad periodística.
-6. La categoría DEBE ser exactamente UNA de las siguientes 6: 'Emprendedores' (para Economía, Mercados, Empresas y Finanzas), 'Cultura' (para Sociedad, Política y Mundo), 'Deportes' (para Deportes), 'Turismo' (para Geopolítica y Destinos), 'Gastronomía', 'Festival'.
+6. La categoría DEBE ser exactamente UNA de las siguientes: 'Internacional' (para Geopolítica, Defensa, Conflictos y Mundo), 'Economía' (para Mercados, Finanzas, Empresas, Comercio y Energía), 'Política' (para Gobiernos, Elecciones y Diplomacia), 'Sociedad' (para Salud, Educación, Ciencia y Justicia), 'Deportes', 'Cultura', 'Turismo'.
 7. Identificá la ciudad como "${story.defaultCityName}".
 8. Generá "imageSearchQueries": 2 consultas cortas (2 a 4 palabras clave concretas con los protagonistas, empresas, países o lugares reales de la nota, sin adjetivos ni palabras de relleno, por ejemplo ["Javier Milei Mercosur Union Europea", "Commerzbank UniCredit"]).
 
@@ -394,7 +388,7 @@ ${story.rawText}
 Respondé EXCLUSIVAMENTE en formato JSON válido con la siguiente estructura:
 {
   "title": "string",
-  "category": "Emprendedores",
+  "category": "Economía",
   "cityName": "${story.defaultCityName}",
   "cityId": "${story.defaultCityId}",
   "excerpt": "string",
@@ -411,7 +405,19 @@ REGLAS ESTRICTAS:
 3. Generá un título nuevo propio, claro y de alto impacto.
 4. Redactá un copete/resumen de 2 líneas informativas.
 5. Redactá el cuerpo de la nota en 3 o 4 párrafos bien desarrollados y fluidos.
-6. La categoría DEBE ser exactamente UNA de las siguientes 6: 'Cultura', 'Deportes', 'Emprendedores', 'Turismo', 'Gastronomía', 'Festival'.
+6. La categoría DEBE ser exactamente UNA de las siguientes según el tema real de la nota:
+   - 'Policiales': delitos, ataques, robos, secuestro de vehículos, picadas clandestinas, operativos policiales, detenciones, búsquedas de personas, causas penales.
+   - 'Política': elecciones, partidos políticos, gobierno, legislatura, funcionarios, medidas oficiales.
+   - 'Economía': inflación, dólar, industria, agro, paritarias, presupuesto, finanzas, comercio.
+   - 'Sociedad': servicios, transporte, educación, universidades, salud, justicia civil, reclamos vecinales, desalojos.
+   - 'Clima': alertas meteorológicas, tormentas, lluvias, crecidas o bajantes del río.
+   - 'Deportes': únicamente competencias deportivas, partidos, torneos, clubes en competencia o atletas (NO uses Deportes para picadas clandestinas ni desalojos).
+   - 'Turismo': destinos, termas, escapadas, paseos turísticos.
+   - 'Gastronomía': comidas, bebidas, bodegas, cocina regional.
+   - 'Festival': festivales, fiestas populares, recitales.
+   - 'Cultura': únicamente arte, museos, libros, teatro, música, patrimonio o fundaciones culturales (NO uses Cultura para policiales, política ni clima).
+   - 'Emprendedores': pymes, ferias de emprendedores, proyectos productivos locales.
+   - 'Actualidad': información general si no encaja en las anteriores.
 7. Identificá la ciudad correspondiente (o usá "${story.defaultCityName}" si es general).
 8. Generá "imageSearchQueries": 2 consultas cortas (2 a 4 palabras clave concretas con protagonistas, lugares o hechos reales de la nota para buscar foto periodística).
 
@@ -423,7 +429,7 @@ ${story.rawText}
 Respondé EXCLUSIVAMENTE en formato JSON válido con la siguiente estructura:
 {
   "title": "string",
-  "category": "Cultura",
+  "category": "Sociedad",
   "cityName": "${story.defaultCityName}",
   "cityId": "${story.defaultCityId}",
   "excerpt": "string",
@@ -1066,7 +1072,19 @@ export async function syncDailyRegionalNews(force = false): Promise<{
         year: 'numeric',
       });
 
-      const storyWithTracking = `${rewritten.content}\n\n<!-- portal:${scraped.portalId} url:${scraped.articleUrl} -->`;
+      const resolvedCategory = classifyNewsCategory({
+        title: rewritten.title,
+        excerpt: rewritten.excerpt,
+        content: rewritten.content,
+        sourceUrl: scraped.articleUrl,
+        aiCategory: rewritten.category,
+        isReuters: scraped.portalId === 'reuters',
+      });
+
+      const storyWithTracking = embedCategoryInStory(
+        `${rewritten.content}\n\n<!-- portal:${scraped.portalId} url:${scraped.articleUrl} -->`,
+        resolvedCategory
+      );
 
       const VALID_CITY_IDS = new Set([
         'santa-fe-capital', 'rosario', 'rafaela', 'reconquista', 'santo-tome', 'esperanza',
@@ -1075,9 +1093,9 @@ export async function syncDailyRegionalNews(force = false): Promise<{
       ]);
       const resolvedCityId = VALID_CITY_IDS.has(rewritten.cityId) ? rewritten.cityId : scraped.defaultCityId;
 
-      const { error: insertError } = await supabase.from('community_events').insert({
+      const insertPayload = {
         title: rewritten.title,
-        category: sanitizeCategory(rewritten.category),
+        category: resolvedCategory,
         date: today,
         formatted_date: formattedDate,
         location: rewritten.cityName || scraped.defaultCityName,
@@ -1092,7 +1110,16 @@ export async function syncDailyRegionalNews(force = false): Promise<{
         author_name: scraped.portalId === 'reuters' ? 'ON MÁS Internacional' : 'Redacción ON MÁS',
         author_avatar_url: '/images/avatar-author.jpg',
         status: 'APPROVED',
-      });
+      };
+
+      let { error: insertError } = await supabase.from('community_events').insert(insertPayload);
+      if (isCategoryCheckConstraintError(insertError)) {
+        const retry = await supabase.from('community_events').insert({
+          ...insertPayload,
+          category: toLegacyDbCategory(resolvedCategory),
+        });
+        insertError = retry.error;
+      }
 
       if (insertError) {
         return { portal: scraped.portalName, title: rewritten.title, success: false, error: insertError.message };

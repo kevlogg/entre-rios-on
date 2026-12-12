@@ -14,6 +14,7 @@ import {
 } from '@/types';
 
 import { ALL_CITIES } from '@/lib/constants/locations';
+import { resolveEffectiveCategory } from '@/lib/utils/news-categories';
 import { parseProductGallery } from '@/lib/utils/product-gallery';
 import { parseProductPayment } from '@/lib/utils/product-payment';
 import { cache } from 'react';
@@ -1211,7 +1212,7 @@ export async function getUpcomingEvents(cityId?: string): Promise<CommunityEvent
         return approvedOnly.map((e) => ({
           id: e.id,
           title: e.title,
-          category: e.category,
+          category: resolveEffectiveCategory(e.category, e.full_story),
           date: e.date,
           formattedDate: e.formatted_date,
           location: e.location,
@@ -1251,7 +1252,7 @@ export async function getEventById(id: string): Promise<CommunityEvent | undefin
         return {
           id: data.id,
           title: data.title,
-          category: data.category,
+          category: resolveEffectiveCategory(data.category, data.full_story),
           date: data.date,
           formattedDate: data.formatted_date,
           location: data.location,
