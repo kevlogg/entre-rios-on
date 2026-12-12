@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import * as cheerio from 'cheerio';
+import sharp from 'sharp';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { areTitlesSimilar, extractTitleKeywords, interleaveNewsLists } from '@/lib/utils/news-mix';
 
@@ -102,6 +103,7 @@ interface RewrittenStory {
   excerpt: string;
   content: string;
   readTimeMinutes: number;
+  imageSearchQueries?: string[];
 }
 
 const FALLBACK_IMAGES: Record<string, string> = {
@@ -222,7 +224,21 @@ async function scrapePortalCandidateStories(
       }
 
       const img = $(el).find('img').first();
-      const rawImg = img.attr('src') || img.attr('data-src') || img.attr('data-lazy-src') || img.attr('srcset') || '';
+      const rawCandidates = [
+        img.attr('data-src'),
+        img.attr('data-lazy-src'),
+        img.attr('data-original'),
+        img.attr('src'),
+        img.attr('srcset'),
+      ];
+      let rawImg = '';
+      for (const candidate of rawCandidates) {
+        const firstToken = (candidate || '').split(',')[0].trim().split(/\s+/)[0].trim();
+        if (firstToken && !firstToken.startsWith('data:') && !isGenericOrFallbackImageUrl(firstToken)) {
+          rawImg = firstToken;
+          break;
+        }
+      }
       pushCandidate(text, href, rawImg);
     });
 
@@ -270,9 +286,43 @@ async function enrichPortalCandidate(
       const articleHtml = await articleRes.text();
       const $art = cheerio.load(articleHtml);
 
-      const ogImg = $art('meta[property="og:image"]').attr('content') || $art('meta[name="twitter:image"]').attr('content');
-      if (ogImg && !ogImg.includes('logo') && !ogImg.includes('placeholder') && !ogImg.includes('favicon')) {
-        imageUrl = ogImg.startsWith('http') ? ogImg : new URL(ogImg, portal.url).href;
+      const metaCandidates = [
+        $art('meta[property="og:image:secure_url"]').attr('content'),
+        $art('meta[property="og:image"]').attr('content'),
+        $art('meta[name="twitter:image"]').attr('content'),
+      ];
+      let pickedImg = '';
+      for (const candidate of metaCandidates) {
+        if (!candidate) continue;
+        const resolved = candidate.startsWith('http') ? candidate.trim() : new URL(candidate.trim(), portal.url).href;
+        if (!isGenericOrFallbackImageUrl(resolved)) {
+          pickedImg = resolved;
+          break;
+        }
+      }
+
+      if (!pickedImg) {
+        $art('article img, .article-body img, .cuerpo img, .entry-content img, .detail-body img, figure img').each((_, imgEl) => {
+          if (pickedImg) return;
+          const raw =
+            $art(imgEl).attr('data-src') ||
+            $art(imgEl).attr('data-lazy-src') ||
+            $art(imgEl).attr('data-original') ||
+            $art(imgEl).attr('src') ||
+            '';
+          const clean = raw.split(',')[0].trim().split(/\s+/)[0].trim();
+          if (!clean || clean.startsWith('data:')) return;
+          const resolved = clean.startsWith('http') ? clean : new URL(clean, portal.url).href;
+          if (!isGenericOrFallbackImageUrl(resolved)) {
+            pickedImg = resolved;
+          }
+        });
+      }
+
+      if (pickedImg) {
+        imageUrl = pickedImg;
+      } else if (isGenericOrFallbackImageUrl(imageUrl)) {
+        imageUrl = '';
       }
 
       const paragraphs: string[] = [];
@@ -293,7 +343,7 @@ async function enrichPortalCandidate(
     portalName: portal.name,
     originalTitle: candidate.title,
     articleUrl: candidate.link,
-    imageUrl: imageUrl || FALLBACK_IMAGES[portal.defaultCityId] || FALLBACK_IMAGES.default,
+    imageUrl: isGenericOrFallbackImageUrl(imageUrl) ? '' : imageUrl,
     rawText: rawText || candidate.title,
     defaultCityName: portal.defaultCityName,
     defaultCityId: portal.defaultCityId,
@@ -334,6 +384,7 @@ REGLAS ESTRICTAS:
 5. Redactá el cuerpo de la nota en 3 o 4 párrafos bien desarrollados, fluidos y de excelente calidad periodística.
 6. La categoría DEBE ser exactamente UNA de las siguientes 6: 'Emprendedores' (para Economía, Mercados, Empresas y Finanzas), 'Cultura' (para Sociedad, Política y Mundo), 'Deportes' (para Deportes), 'Turismo' (para Geopolítica y Destinos), 'Gastronomía', 'Festival'.
 7. Identificá la ciudad como "${story.defaultCityName}".
+8. Generá "imageSearchQueries": 2 consultas cortas (2 a 4 palabras clave concretas con los protagonistas, empresas, países o lugares reales de la nota, sin adjetivos ni palabras de relleno, por ejemplo ["Javier Milei Mercosur Union Europea", "Commerzbank UniCredit"]).
 
 NOTICIA DE REFERENCIA:
 Título: ${story.originalTitle}
@@ -348,7 +399,8 @@ Respondé EXCLUSIVAMENTE en formato JSON válido con la siguiente estructura:
   "cityId": "${story.defaultCityId}",
   "excerpt": "string",
   "content": "string",
-  "readTimeMinutes": 3
+  "readTimeMinutes": 3,
+  "imageSearchQueries": ["string", "string"]
 }`
     : `Actuá como redactor periodístico profesional del portal regional ON MÁS (de Santa Fe y Entre Ríos).
 Reescribí la siguiente noticia para nuestro portal con estilo informativo ágil, neutral, claro y atrapante.
@@ -361,6 +413,7 @@ REGLAS ESTRICTAS:
 5. Redactá el cuerpo de la nota en 3 o 4 párrafos bien desarrollados y fluidos.
 6. La categoría DEBE ser exactamente UNA de las siguientes 6: 'Cultura', 'Deportes', 'Emprendedores', 'Turismo', 'Gastronomía', 'Festival'.
 7. Identificá la ciudad correspondiente (o usá "${story.defaultCityName}" si es general).
+8. Generá "imageSearchQueries": 2 consultas cortas (2 a 4 palabras clave concretas con protagonistas, lugares o hechos reales de la nota para buscar foto periodística).
 
 NOTICIA DE REFERENCIA:
 Título: ${story.originalTitle}
@@ -375,7 +428,8 @@ Respondé EXCLUSIVAMENTE en formato JSON válido con la siguiente estructura:
   "cityId": "${story.defaultCityId}",
   "excerpt": "string",
   "content": "string",
-  "readTimeMinutes": 3
+  "readTimeMinutes": 3,
+  "imageSearchQueries": ["string", "string"]
 }`;
 
   const models = ['gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
@@ -415,23 +469,43 @@ Respondé EXCLUSIVAMENTE en formato JSON válido con la siguiente estructura:
   return null;
 }
 
-const KNOWN_PLACEHOLDER_IMAGE_HASHES = new Set([
+export const KNOWN_PLACEHOLDER_IMAGE_HASHES = new Set([
   '6797a5e21db470bd944e0ccb539a803d', // Bing News generic typewriter "News"
   '592b3f5d000cb9e909792c6226d559c8', // Bing News generic typewriter "News" variant
 ]);
 
+const GENERIC_IMAGE_URL_PATTERN =
+  /(?:^|[\/._-])(logo|favicon|placeholder|default[-_]?share|default[-_]?og|avatar|blank|spacer|pixel|no[-_]?image|sin[-_]?imagen)(?:[\/._-]|$)/i;
+
+export function isGenericOrFallbackImageUrl(url?: string | null): boolean {
+  const clean = (url || '').trim();
+  if (!clean) return true;
+  if (clean.startsWith('/images/') || clean.startsWith('data:')) return true;
+  if (clean.includes('images.unsplash.com/photo-1585829365295')) return true;
+
+  try {
+    const parsed = new URL(clean);
+    if (GENERIC_IMAGE_URL_PATTERN.test(parsed.pathname)) return true;
+  } catch {
+    if (clean.startsWith('/')) return true;
+    if (GENERIC_IMAGE_URL_PATTERN.test(clean)) return true;
+  }
+
+  return false;
+}
+
 /**
  * Downloads full-resolution scraped image respecting anti-hotlinking headers,
- * rejects known generic placeholders or duplicate image hashes,
+ * rejects known generic placeholders, low-res icons, extreme aspect ratios, or duplicate hashes,
  * and uploads it directly to Supabase Storage so that it serves at 100% crystal-clear quality.
  */
-async function persistImageToSupabaseStorage(
+export async function persistImageToSupabaseStorage(
   imageUrl: string,
   referer: string,
   portalId: string,
   usedImageHashes?: Set<string>
 ): Promise<string | null> {
-  if (!imageUrl || imageUrl.startsWith('/images/')) return null;
+  if (isGenericOrFallbackImageUrl(imageUrl)) return null;
 
   // Strip hash fragments or cache-busters before fetching
   const cleanUrl = imageUrl.split('#')[0].trim();
@@ -454,6 +528,7 @@ async function persistImageToSupabaseStorage(
         'Referer': referer,
         'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
       },
+      signal: AbortSignal.timeout(10000),
     });
 
     // Fallback if o_ fails on El Once: retry original cleanUrl
@@ -463,6 +538,7 @@ async function persistImageToSupabaseStorage(
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
           'Referer': referer,
         },
+        signal: AbortSignal.timeout(10000),
       });
     }
 
@@ -472,7 +548,7 @@ async function persistImageToSupabaseStorage(
     if (contentType && !contentType.startsWith('image/')) return null;
 
     const buffer = Buffer.from(await res.arrayBuffer());
-    if (buffer.length < 2500) return null; // Demasiado pequeño, ícono o respuesta vacía
+    if (buffer.length < 4000) return null; // Demasiado pequeño, ícono o respuesta vacía
 
     const hash = crypto.createHash('md5').update(buffer).digest('hex');
     if (KNOWN_PLACEHOLDER_IMAGE_HASHES.has(hash)) {
@@ -481,6 +557,27 @@ async function persistImageToSupabaseStorage(
     }
     if (usedImageHashes?.has(hash)) {
       console.warn(`[News Image] Rejected duplicate image (${hash}) for ${portalId}`);
+      return null;
+    }
+
+    // Validate real raster image dimensions and aspect ratio
+    try {
+      const meta = await sharp(buffer).metadata();
+      if (!meta.width || !meta.height || meta.format === 'svg') {
+        console.warn(`[News Image] Rejected non-raster/invalid image (${meta.format}) for ${portalId}`);
+        return null;
+      }
+      if (meta.width < 400 || meta.height < 250) {
+        console.warn(`[News Image] Rejected low-res image (${meta.width}x${meta.height}) for ${portalId}`);
+        return null;
+      }
+      const ratio = meta.width / meta.height;
+      if (ratio > 4.0 || ratio < 1 / 2.8) {
+        console.warn(`[News Image] Rejected extreme aspect ratio (${meta.width}x${meta.height}) for ${portalId}`);
+        return null;
+      }
+    } catch {
+      console.warn(`[News Image] Rejected unreadable image buffer for ${portalId}`);
       return null;
     }
 
@@ -509,61 +606,193 @@ async function persistImageToSupabaseStorage(
   }
 }
 
+export interface FindNewsImageOptions {
+  title: string;
+  originalTitle?: string;
+  searchQueries?: string[];
+  portalId: string;
+  usedImageHashes?: Set<string>;
+  isInternational?: boolean;
+}
+
+function isRelevantNewsCandidate(candidateTitle: string, query: string, referenceTitles: string[]): boolean {
+  const candKw = new Set(extractTitleKeywords(candidateTitle));
+  if (candKw.size === 0) return false;
+
+  const refKw = new Set<string>();
+  for (const ref of referenceTitles) {
+    for (const w of extractTitleKeywords(ref)) refKw.add(w);
+  }
+  const queryKw = extractTitleKeywords(query);
+  for (const w of queryKw) refKw.add(w);
+
+  let shared = 0;
+  for (const w of candKw) {
+    if (refKw.has(w)) shared++;
+  }
+
+  const required = queryKw.length <= 2 ? 1 : 2;
+  return shared >= required;
+}
+
+function buildSearchQueries(opts: FindNewsImageOptions): string[] {
+  const queries: string[] = [];
+  const seen = new Set<string>();
+  const add = (q?: string) => {
+    const clean = (q || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return;
+    const words = clean.split(' ').filter(Boolean);
+    if (words.length < 2) return;
+    const trimmed = words.slice(0, 6).join(' ');
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      queries.push(trimmed);
+    }
+  };
+
+  for (const sq of opts.searchQueries || []) {
+    add(sq);
+  }
+
+  if (opts.originalTitle) {
+    const origKw = extractTitleKeywords(opts.originalTitle);
+    add(origKw.slice(0, 5).join(' '));
+    add(origKw.slice(0, 3).join(' '));
+  }
+
+  const titleKw = extractTitleKeywords(opts.title);
+  add(titleKw.slice(0, 5).join(' '));
+  add(titleKw.slice(0, 3).join(' '));
+
+  return queries;
+}
+
 /**
  * Searches for a real, story-specific photo when the primary source image is missing,
  * blocked, or a generic placeholder (like Bing's typewriter "News" image).
+ * Queries Bing News RSS (thumb + article og:image) and Wikimedia Commons with relevance guards.
  */
-async function findCharacteristicNewsImage(
-  title: string,
-  portalId: string,
-  usedImageHashes: Set<string>
+export async function findCharacteristicNewsImage(
+  titleOrOptions: string | FindNewsImageOptions,
+  portalIdArg?: string,
+  usedImageHashesArg?: Set<string>
 ): Promise<string | null> {
-  const keywords = extractTitleKeywords(title).slice(0, 6).join(' ');
-  if (!keywords) return null;
+  const opts: FindNewsImageOptions =
+    typeof titleOrOptions === 'string'
+      ? {
+          title: titleOrOptions,
+          portalId: portalIdArg || 'news',
+          usedImageHashes: usedImageHashesArg,
+        }
+      : titleOrOptions;
 
-  try {
-    const rssUrl = `https://www.bing.com/news/search?q=${encodeURIComponent(keywords)}&format=rss&mkt=es-ar`;
-    const res = await fetch(rssUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-        'Accept': 'application/xml,text/xml,*/*',
-      },
-      next: { revalidate: 0 },
-    });
+  const queries = buildSearchQueries(opts);
+  if (queries.length === 0) return null;
 
-    if (res.ok) {
-      const xml = await res.text();
-      const $ = cheerio.load(xml, { xmlMode: true });
-      const candidates = $('item')
-        .toArray()
-        .map((el) => $(el).find('News\\:Image, image').text().trim())
-        .filter(Boolean)
-        .slice(0, 8);
+  const referenceTitles = [opts.title, opts.originalTitle || ''].filter(Boolean);
+  const markets = opts.isInternational ? ['es-ar', 'en-us'] : ['es-ar'];
 
-      for (const rawImg of candidates) {
-        const uploaded = await persistImageToSupabaseStorage(
-          normalizeBingThumbUrl(rawImg),
-          'https://www.bing.com/',
-          portalId,
-          usedImageHashes
-        );
-        if (uploaded) return uploaded;
+  for (const mkt of markets) {
+    for (const query of queries) {
+      try {
+        const rssUrl = `https://www.bing.com/news/search?q=${encodeURIComponent(query)}&format=rss&mkt=${mkt}`;
+        const res = await fetch(rssUrl, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            'Accept': 'application/xml,text/xml,*/*',
+          },
+          next: { revalidate: 0 },
+          signal: AbortSignal.timeout(8000),
+        });
+
+        if (!res.ok) continue;
+        const xml = await res.text();
+        const $ = cheerio.load(xml, { xmlMode: true });
+
+        const matchedItems: Array<{ title: string; link: string; rawImg: string }> = [];
+        $('item').each((_, el) => {
+          const itemTitle = $(el).find('title').text().trim();
+          if (!isRelevantNewsCandidate(itemTitle, query, referenceTitles)) return;
+          const rawLink = $(el).find('link').text().trim();
+          const urlMatch = rawLink.match(/[?&]url=([^&]+)/);
+          let link = rawLink;
+          if (urlMatch) {
+            try {
+              link = decodeURIComponent(urlMatch[1]);
+            } catch {}
+          }
+          const rawImg = $(el).find('News\\:Image, image').text().trim();
+          matchedItems.push({ title: itemTitle, link, rawImg });
+        });
+
+        // 1a) Try Bing News RSS embedded thumbnails first
+        for (const item of matchedItems.slice(0, 6)) {
+          if (!item.rawImg) continue;
+          const uploaded = await persistImageToSupabaseStorage(
+            normalizeBingThumbUrl(item.rawImg),
+            'https://www.bing.com/',
+            opts.portalId,
+            opts.usedImageHashes
+          );
+          if (uploaded) return uploaded;
+        }
+
+        // 1b) Fall back to scraping og:image from up to 4 matched news articles
+        for (const item of matchedItems.slice(0, 4)) {
+          if (!item.link || !/^https?:\/\//i.test(item.link)) continue;
+          try {
+            const artRes = await fetch(item.link, {
+              headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+              },
+              signal: AbortSignal.timeout(6000),
+            });
+            if (!artRes.ok) continue;
+            const html = await artRes.text();
+            const $art = cheerio.load(html);
+            const ogImg =
+              $art('meta[property="og:image:secure_url"]').attr('content') ||
+              $art('meta[property="og:image"]').attr('content') ||
+              $art('meta[name="twitter:image"]').attr('content') ||
+              '';
+            if (!ogImg) continue;
+            const resolved = ogImg.startsWith('http') ? ogImg.trim() : new URL(ogImg.trim(), item.link).href;
+            const uploaded = await persistImageToSupabaseStorage(
+              resolved,
+              item.link,
+              opts.portalId,
+              opts.usedImageHashes
+            );
+            if (uploaded) return uploaded;
+          } catch {
+            // ignore unreachable publisher article
+          }
+        }
+      } catch {
+        // continue to next query/market
       }
     }
-  } catch {
-    // fall through to Wikimedia Commons
   }
 
-  try {
-    const wikiUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=5&gsrsearch=${encodeURIComponent(keywords)}&prop=imageinfo&iiprop=url|mime&iiurlwidth=1200&format=json`;
-    const wikiRes = await fetch(wikiUrl, {
-      headers: { 'User-Agent': 'ONMASPortal/1.0' },
-      next: { revalidate: 0 },
-    });
-    if (wikiRes.ok) {
+  // 2) Wikimedia Commons entity lookup (short 2-3 word queries, excluding logos/flags/maps/SVGs)
+  const WIKI_IGNORE_FILE = /logo|icon|flag|escudo|coat|map|svg|seal|symbol|emblem|banner/i;
+  for (const query of queries.slice(0, 3)) {
+    const wikiQuery = query.split(' ').slice(0, 3).join(' ');
+    try {
+      const wikiUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=6&gsrsearch=${encodeURIComponent(wikiQuery)}&prop=imageinfo&iiprop=url|mime&iiurlwidth=1200&format=json`;
+      const wikiRes = await fetch(wikiUrl, {
+        headers: { 'User-Agent': 'ONMASPortal/1.0 (https://onmasportal.com.ar)' },
+        next: { revalidate: 0 },
+        signal: AbortSignal.timeout(7000),
+      });
+      if (!wikiRes.ok) continue;
       const json = await wikiRes.json().catch(() => ({}));
       const pages = Object.values(json?.query?.pages || {}) as any[];
       for (const p of pages) {
+        const pageTitle = String(p?.title || '');
+        if (WIKI_IGNORE_FILE.test(pageTitle)) continue;
         const info = p?.imageinfo?.[0];
         const mime = String(info?.mime || '');
         const imgUrl = info?.thumburl || info?.url;
@@ -571,15 +800,15 @@ async function findCharacteristicNewsImage(
           const uploaded = await persistImageToSupabaseStorage(
             imgUrl,
             'https://commons.wikimedia.org/',
-            portalId,
-            usedImageHashes
+            opts.portalId,
+            opts.usedImageHashes
           );
           if (uploaded) return uploaded;
         }
       }
+    } catch {
+      // ignore
     }
-  } catch {
-    // ignore
   }
 
   return null;
@@ -631,7 +860,7 @@ export async function scrapeReutersTopStories(limit: number = 5): Promise<RawScr
           portalName: 'Reuters',
           originalTitle: title,
           articleUrl,
-          imageUrl: imageUrl || 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=1200&q=85',
+          imageUrl,
           rawText: `${title}\n\n${rawDesc}`,
           defaultCityName: 'Internacional / Reuters',
           defaultCityId: 'santa-fe-capital',
@@ -801,19 +1030,33 @@ export async function syncDailyRegionalNews(force = false): Promise<{
       }
 
       // Persistir imagen en Supabase Storage en máxima calidad (rechazando placeholders genéricos o repetidos)
-      let persistedImageUrl = await persistImageToSupabaseStorage(
-        scraped.imageUrl || '',
-        scraped.portalId === 'reuters' ? 'https://www.reuters.com/' : scraped.articleUrl,
-        scraped.portalId,
-        usedImageHashes
-      );
+      let persistedImageUrl = scraped.imageUrl
+        ? await persistImageToSupabaseStorage(
+            scraped.imageUrl,
+            scraped.portalId === 'reuters' ? 'https://www.reuters.com/' : scraped.articleUrl,
+            scraped.portalId,
+            usedImageHashes
+          )
+        : null;
 
       if (!persistedImageUrl) {
-        persistedImageUrl = await findCharacteristicNewsImage(
-          rewritten.title || scraped.originalTitle,
-          scraped.portalId,
-          usedImageHashes
-        );
+        persistedImageUrl = await findCharacteristicNewsImage({
+          title: rewritten.title,
+          originalTitle: scraped.originalTitle,
+          searchQueries: rewritten.imageSearchQueries,
+          portalId: scraped.portalId,
+          usedImageHashes,
+          isInternational: scraped.portalId === 'reuters',
+        });
+      }
+
+      if (!persistedImageUrl) {
+        return {
+          portal: scraped.portalName,
+          title: rewritten.title,
+          success: false,
+          error: 'Sin imagen real verificada para la nota',
+        };
       }
 
       const formattedDate = new Date().toLocaleDateString('es-AR', {
@@ -841,7 +1084,7 @@ export async function syncDailyRegionalNews(force = false): Promise<{
         province_id: scraped.provinceId,
         city_id: resolvedCityId,
         city_name: rewritten.cityName || scraped.defaultCityName,
-        image_url: persistedImageUrl || FALLBACK_IMAGES[scraped.defaultCityId] || FALLBACK_IMAGES.default,
+        image_url: persistedImageUrl,
         read_time_minutes: rewritten.readTimeMinutes || 3,
         excerpt: rewritten.excerpt,
         full_story: storyWithTracking,

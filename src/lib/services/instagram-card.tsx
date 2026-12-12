@@ -1,7 +1,9 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { ImageResponse } from 'next/og';
 import sharp from 'sharp';
+import { isGenericOrFallbackImageUrl, KNOWN_PLACEHOLDER_IMAGE_HASHES } from '@/lib/services/news-aggregator';
 
 export interface InstagramCardInput {
   title: string;
@@ -12,6 +14,7 @@ export interface InstagramCardInput {
   date?: string;
   imageUrl?: string;
   isReuters?: boolean;
+  strictImage?: boolean;
 }
 
 let cachedLogoDataUri: string | null = null;
@@ -28,14 +31,37 @@ async function getLogoDataUri(): Promise<string | null> {
   }
 }
 
-async function resolveRawImageBuffer(imageUrl?: string): Promise<Buffer> {
-  const fallbackPath = path.join(process.cwd(), 'public', 'images', 'city-santa-fe-capital.jpg');
+async function validateStrictImageBuffer(buf: Buffer): Promise<Buffer> {
+  if (buf.length < 4000) {
+    throw new Error('La imagen de la noticia es demasiado pequeña o está vacía.');
+  }
+  const hash = crypto.createHash('md5').update(buf).digest('hex');
+  if (KNOWN_PLACEHOLDER_IMAGE_HASHES.has(hash)) {
+    throw new Error('La imagen de la noticia es un placeholder genérico prohibido.');
+  }
+  const meta = await sharp(buf).metadata();
+  if (!meta.width || !meta.height || meta.format === 'svg') {
+    throw new Error('La imagen de la noticia no tiene un formato raster válido.');
+  }
+  if (meta.width < 400 || meta.height < 250) {
+    throw new Error(`La imagen de la noticia tiene baja resolución (${meta.width}x${meta.height}).`);
+  }
+  return buf;
+}
+
+async function resolveRawImageBuffer(imageUrl?: string, strictImage = false): Promise<Buffer> {
+  const fallbackPath = path.join(process.cwd(), 'public', 'images', 'default-commerce-cover.jpg');
+
+  if (strictImage && (!imageUrl || isGenericOrFallbackImageUrl(imageUrl))) {
+    throw new Error('La noticia no tiene una imagen válida para publicar en Instagram.');
+  }
 
   if (imageUrl) {
     try {
       if (imageUrl.startsWith('/')) {
         const localPath = path.join(process.cwd(), 'public', imageUrl.replace(/^\/+/, ''));
-        return await fs.readFile(localPath);
+        const localBuf = await fs.readFile(localPath);
+        return strictImage ? await validateStrictImageBuffer(localBuf) : localBuf;
       }
       if (/^https?:\/\//i.test(imageUrl)) {
         const controller = new AbortController();
@@ -50,25 +76,39 @@ async function resolveRawImageBuffer(imageUrl?: string): Promise<Buffer> {
             },
           });
           if (res.ok) {
-            const arr = await res.arrayBuffer();
-            if (arr.byteLength > 500) {
-              return Buffer.from(arr);
+            const buf = Buffer.from(await res.arrayBuffer());
+            if (strictImage) {
+              return await validateStrictImageBuffer(buf);
             }
+            if (buf.length > 500) {
+              return buf;
+            }
+          } else if (strictImage) {
+            throw new Error(`No se pudo descargar la imagen de la noticia (HTTP ${res.status}).`);
           }
         } finally {
           clearTimeout(timer);
         }
       }
     } catch (err) {
+      if (strictImage) {
+        throw err instanceof Error
+          ? err
+          : new Error('No se pudo validar la imagen de la noticia para Instagram.');
+      }
       console.warn('[IG Card] Error cargando imagen de noticia, usando fallback:', (err as Error).message);
     }
+  }
+
+  if (strictImage) {
+    throw new Error('No se pudo obtener la imagen de la noticia para generar la placa de Instagram.');
   }
 
   return await fs.readFile(fallbackPath);
 }
 
-async function prepareTopPhotoDataUri(imageUrl?: string): Promise<string> {
-  const rawBuffer = await resolveRawImageBuffer(imageUrl);
+async function prepareTopPhotoDataUri(imageUrl?: string, strictImage = false): Promise<string> {
+  const rawBuffer = await resolveRawImageBuffer(imageUrl, strictImage);
   const jpegBuffer = await sharp(rawBuffer)
     .rotate()
     .resize(1080, 820, {
@@ -129,7 +169,7 @@ function formatCardDate(formattedDate?: string, isoDate?: string): string {
  */
 export async function renderInstagramNewsCard(input: InstagramCardInput): Promise<Buffer> {
   const [photoDataUri, logoDataUri] = await Promise.all([
-    prepareTopPhotoDataUri(input.imageUrl),
+    prepareTopPhotoDataUri(input.imageUrl, Boolean(input.strictImage)),
     getLogoDataUri(),
   ]);
 

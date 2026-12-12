@@ -1,7 +1,13 @@
 import crypto from 'node:crypto';
+import sharp from 'sharp';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { renderInstagramNewsCard } from '@/lib/services/instagram-card';
-import { curateDailyNewsMix, isReutersArticle } from '@/lib/utils/news-mix';
+import {
+  findCharacteristicNewsImage,
+  isGenericOrFallbackImageUrl,
+  KNOWN_PLACEHOLDER_IMAGE_HASHES,
+} from '@/lib/services/news-aggregator';
+import { curateDailyNewsMix, extractPortalId, isReutersArticle } from '@/lib/utils/news-mix';
 import { CommunityEvent } from '@/types';
 
 const IG_GRAPH_BASE = 'https://graph.instagram.com/v22.0';
@@ -92,7 +98,7 @@ function mapDbRowToCommunityEvent(row: any): CommunityEvent {
     cityId: row.city_id,
     cityName: row.city_name,
     provinceId: row.province_id,
-    imageUrl: row.image_url || '/images/commerce-bodega.jpg',
+    imageUrl: row.image_url || '',
     readTimeMinutes: row.read_time_minutes || 4,
     excerpt: row.excerpt || '',
     fullStory: row.full_story || '',
@@ -782,6 +788,59 @@ REGLAS ESTRICTAS:
   return buildFallbackCaption(article, isReuters);
 }
 
+async function isRemoteImageValid(imageUrl: string): Promise<boolean> {
+  if (!imageUrl || isGenericOrFallbackImageUrl(imageUrl)) return false;
+  if (!/^https?:\/\//i.test(imageUrl)) return false;
+  try {
+    const res = await fetch(imageUrl, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return false;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length < 4000) return false;
+    const hash = crypto.createHash('md5').update(buf).digest('hex');
+    if (KNOWN_PLACEHOLDER_IMAGE_HASHES.has(hash)) return false;
+    const meta = await sharp(buf).metadata();
+    if (!meta.width || !meta.height || meta.format === 'svg') return false;
+    return meta.width >= 400 && meta.height >= 250;
+  } catch {
+    return false;
+  }
+}
+
+async function ensureValidArticleImageForInstagram(
+  supabase: ReturnType<typeof createAdminClient>,
+  article: CommunityEvent,
+  isReuters: boolean
+): Promise<{ ok: boolean; error?: string }> {
+  if (await isRemoteImageValid(article.imageUrl)) {
+    return { ok: true };
+  }
+
+  const portalId = extractPortalId(article) || (isReuters ? 'reuters' : 'news');
+  const repairedUrl = await findCharacteristicNewsImage({
+    title: article.title,
+    portalId,
+    usedImageHashes: new Set(KNOWN_PLACEHOLDER_IMAGE_HASHES),
+    isInternational: isReuters,
+  });
+
+  if (repairedUrl && (await isRemoteImageValid(repairedUrl))) {
+    article.imageUrl = repairedUrl;
+    await supabase
+      .from('community_events')
+      .update({ image_url: repairedUrl })
+      .eq('id', article.id);
+    return { ok: true };
+  }
+
+  return {
+    ok: false,
+    error: 'Imagen de la nota ausente, genérica o inválida; publicación en Instagram bloqueada.',
+  };
+}
+
 async function uploadInstagramCardToStorage(article: CommunityEvent, isReuters: boolean): Promise<string> {
   const jpegBuffer = await renderInstagramNewsCard({
     title: article.title,
@@ -792,6 +851,7 @@ async function uploadInstagramCardToStorage(article: CommunityEvent, isReuters: 
     date: article.date,
     imageUrl: article.imageUrl,
     isReuters,
+    strictImage: true,
   });
 
   const supabase = createAdminClient();
@@ -901,6 +961,11 @@ export async function publishArticleToInstagram(
   const isReuters = isReutersArticle(article);
 
   try {
+    const imgCheck = await ensureValidArticleImageForInstagram(supabase, article, isReuters);
+    if (!imgCheck.ok) {
+      throw new Error(imgCheck.error || 'La noticia no tiene una imagen válida para Instagram.');
+    }
+
     const cardUrl = await uploadInstagramCardToStorage(article, isReuters);
     const caption =
       (typeof row.ig_caption === 'string' && row.ig_caption.trim()) ||
@@ -1100,9 +1165,11 @@ export async function publishNextPendingNewsToInstagram(): Promise<PublishResult
   const mapped = pool.map(mapDbRowToCommunityEvent);
   const orderedMix = curateDailyNewsMix(mapped, 10, 2);
 
-  const candidate = orderedMix.find(
+  const unpublished = orderedMix.filter(
     (item) => item.igStatus !== 'PUBLISHED' && item.igStatus !== 'SKIPPED'
   );
+  const candidate =
+    unpublished.find((item) => !isGenericOrFallbackImageUrl(item.imageUrl)) || unpublished[0];
 
   if (!candidate) {
     return {
